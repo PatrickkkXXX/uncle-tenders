@@ -25,7 +25,8 @@ $("#gateForm").onsubmit = async (e) => {
 $("#lock").onclick = () => { ss.set(""); PASS = ""; clearTimeout(timer); location.reload(); };
 
 async function start() {
-  $("#gate").hidden = true; $("#dash").hidden = false; $("#lock").hidden = false;
+  $("#gate").hidden = true; $("#dash").hidden = false; $("#lock").hidden = false; $("#tabs").hidden = false;
+  window.KITCHEN = { pass: PASS, toast }; document.dispatchEvent(new Event("kitchen-ready"));
   $("#day").value = DAY; $("#day").max = dayKey(Date.now());
   await loadState(); loop();
   setInterval(loadState, 60000);
@@ -95,6 +96,7 @@ $("#rail").addEventListener("click", async (e) => {
     else return;
     const upd = await api(`admin/orders/${encodeURIComponent(id)}`, { method: "PATCH", pass: PASS, body });
     ORD = ORD.map((x) => (x.id === id ? upd : x)); render(seen);
+    if (body.status) document.dispatchEvent(new Event("stock-changed"));
   } catch (err) { toast("Could not save. Try again"); b.disabled = false; }
 });
 

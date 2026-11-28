@@ -130,6 +130,124 @@ async function createOrder(req) {
   return json(order, 201);
 }
 
+
+// ---------------- stock / inventory ----------------
+// Quantities are kept in a base unit: g, oz, ml or pcs. The kitchen page shows kg / L when it reads better.
+const UNITS = ["g", "oz", "ml", "pcs"];
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+function defaultInventory(menu) {
+  const I = (id, name, group, unit, qty, low) => ({ id, name, group, unit, qty, low, full: qty });
+  const items = [
+    I("chicken", "Boneless chicken", "Chicken", "g", 20000, 5000),
+    I("breading", "Breading mix", "Chicken", "g", 10000, 2000),
+    ...menu.flavors.filter((f) => f !== "Original").map((f) => I("sauce-" + slug(f), f + " sauce", "Sauces", "oz", 64, 16)),
+    I("cheese-sauce", "Cheese sauce (animal fries)", "Sauces", "oz", 64, 16),
+    I("cajun", "Cajun seasoning", "Sauces", "g", 1000, 200),
+    ...menu.dips.map(([d]) => I("dip-" + slug(d), d + " dip", "Dips", "oz", 64, 16)),
+    I("dip-chocolate", "Chocolate dip", "Dips", "oz", 32, 8),
+    I("dip-caramel", "Caramel dip", "Dips", "oz", 32, 8),
+    I("rice", "Rice (cooked)", "Sides", "g", 25000, 5000),
+    I("fries", "Fries", "Sides", "g", 10000, 2000),
+    I("mac", "Baked mac", "Sides", "g", 5000, 1000),
+    I("churros", "Churros", "Sides", "pcs", 80, 20),
+    I("coke", "Coke bottle", "Drinks", "pcs", 48, 12),
+    I("sprite", "Sprite bottle", "Drinks", "pcs", 48, 12),
+    I("royal", "Royal bottle", "Drinks", "pcs", 48, 12),
+    I("water", "Water bottle", "Drinks", "pcs", 48, 12),
+    I("coke-15", "Coke 1.5 L", "Drinks", "pcs", 12, 3),
+    I("royal-15", "Royal 1.5 L", "Drinks", "pcs", 12, 3),
+    I("dip-cup", "Dip cups (plastic)", "Packaging", "pcs", 1000, 200),
+    I("bag", "Plastic bags", "Packaging", "pcs", 500, 100),
+    I("utensils", "Plastic spoon & fork sets", "Packaging", "pcs", 500, 100),
+    I("rice-box", "Rice meal containers", "Packaging", "pcs", 300, 50),
+    I("flock-box", "Flock boxes", "Packaging", "pcs", 300, 50),
+    I("box-small", "Bundle box (7 pcs)", "Packaging", "pcs", 100, 20),
+    I("box-large", "Bundle box (15 pcs)", "Packaging", "pcs", 100, 20),
+    I("box-barkada", "Barkada boxes", "Packaging", "pcs", 50, 10),
+    I("fry-cup", "Fry cups", "Packaging", "pcs", 300, 50),
+    I("mac-tray", "Foil trays (baked mac)", "Packaging", "pcs", 300, 50),
+  ];
+  const r = (all, takeout = []) => ({ all, takeout });
+  const u = (ing, amt) => ({ ing, amt });
+  const recipes = {
+    R1: r([u("rice", 150)], [u("rice-box", 1), u("utensils", 1)]),
+    R2: r([u("rice", 150)], [u("rice-box", 1), u("utensils", 1)]),
+    C1: r([u("fries", 100), u("flock-box", 1)], [u("utensils", 1)]),
+    C2: r([u("mac", 120), u("mac-tray", 1), u("flock-box", 1)], [u("utensils", 1)]),
+    C3: r([u("fries", 100), u("mac", 120), u("mac-tray", 1), u("flock-box", 1)], [u("utensils", 1)]),
+    B1: r([u("box-small", 1)]), B2: r([u("box-large", 1)]), B3: r([u("box-large", 1)]), BK: r([u("box-barkada", 1)]),
+    A1: r([u("fries", 200), u("cajun", 5), u("fry-cup", 1)]),
+    A2: r([u("fries", 200), u("cheese-sauce", 2), u("fry-cup", 1)]),
+    A3: r([u("churros", 4)]),
+    A4: r([u("mac", 150), u("mac-tray", 1)]),
+    A5: r([u("rice", 150)]),
+    D1: r([u("coke", 1)]), D2: r([u("sprite", 1)]), D3: r([u("royal", 1)]), D4: r([u("water", 1)]), D5: r([u("coke-15", 1)]), D6: r([u("royal-15", 1)]),
+  };
+  const flavors = {}; menu.flavors.forEach((f) => { if (f !== "Original") flavors[f] = u("sauce-" + slug(f), 0.25); });
+  const dips = {}; menu.dips.forEach(([d]) => (dips[d] = u("dip-" + slug(d), 1))); dips.Chocolate = u("dip-chocolate", 1); dips.Caramel = u("dip-caramel", 1);
+  return { items, recipes, perPiece: [u("chicken", 40), u("breading", 12)], flavors, dips, dipCup: "dip-cup", takeoutOrder: [u("bag", 1)], sample: true };
+}
+async function getInventory(req) {
+  const st = shop();
+  let cur = await st.getWithMetadata("inventory", { type: "json" });
+  if (!cur) { const inv = defaultInventory(await getMenu(req)); await st.setJSON("inventory", inv, { onlyIfNew: true }); cur = await st.getWithMetadata("inventory", { type: "json" }); }
+  return cur;
+}
+// Read-modify-write with a retry if someone else saved in between.
+async function updateInventory(req, fn) {
+  const st = shop();
+  for (let i = 0; i < 8; i++) {
+    const cur = await getInventory(req);
+    const inv = structuredClone(cur.data);
+    const out = await fn(inv);
+    if (out === false) return cur.data;
+    const res = await st.setJSON("inventory", inv, { onlyIfMatch: cur.etag });
+    if (res.modified) return inv;
+  }
+  throw new Error("inventory busy");
+}
+async function addLog(entries) {
+  if (!entries.length) return;
+  const st = shop();
+  for (let i = 0; i < 8; i++) {
+    const cur = await st.getWithMetadata("stocklog", { type: "json" });
+    const log = [...entries, ...((cur && cur.data && cur.data.log) || [])].slice(0, 300);
+    const res = cur ? await st.setJSON("stocklog", { log }, { onlyIfMatch: cur.etag }) : await st.setJSON("stocklog", { log }, { onlyIfNew: true });
+    if (res.modified) return;
+  }
+}
+function usageFor(order, menu, inv) {
+  const items = Object.fromEntries(menu.items.map((i) => [i.id, i]));
+  const use = {};
+  const add = (ing, amt) => { if (ing && amt > 0) use[ing] = (use[ing] || 0) + amt; };
+  const takeout = order.mode === "takeout";
+  for (const l of order.lines || []) {
+    const it = items[l.id]; if (!it) continue;
+    const q = l.qty || 1, rec = inv.recipes[l.id] || { all: [], takeout: [] };
+    (rec.all || []).forEach((x) => add(x.ing, x.amt * q));
+    if (takeout) (rec.takeout || []).forEach((x) => add(x.ing, x.amt * q));
+    if (it.pcs) {
+      (inv.perPiece || []).forEach((x) => add(x.ing, x.amt * it.pcs * q));
+      const fl = l.fl || [];
+      if (fl.length) fl.forEach((f) => { const s = inv.flavors[f]; if (s) add(s.ing, s.amt * (it.pcs / fl.length) * q); });
+    }
+    for (const [d, n] of Object.entries(l.dp || {})) { const s = inv.dips[d]; if (s) add(s.ing, s.amt * n * q); add(inv.dipCup, n * q); }
+  }
+  if (takeout) (inv.takeoutOrder || []).forEach((x) => add(x.ing, x.amt));
+  for (const k of Object.keys(use)) use[k] = Math.round(use[k] * 100) / 100;
+  return use;
+}
+async function applyUsage(req, order, sign, reason) {
+  const menu = await getMenu(req);
+  let used = {};
+  await updateInventory(req, (inv) => {
+    used = usageFor(order, menu, inv);
+    for (const it of inv.items) if (used[it.id]) it.qty = Math.round((it.qty - sign * used[it.id]) * 100) / 100;
+  });
+  const at = Date.now();
+  await addLog(Object.entries(used).map(([ing, amt]) => ({ at, ing, delta: -sign * amt, reason })));
+}
+
 export default async (req) => {
   const url = new URL(req.url);
   const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
@@ -195,10 +313,74 @@ export default async (req) => {
         if (STATUSES.includes(b.status)) o.status = b.status;
         if (typeof b.paid === "boolean") o.paid = b.paid;
         o.updated = Date.now();
+        // Stock is used when the kitchen starts the order, and put back if a started order is cancelled.
+        let stockMove = 0;
+        if (["prep", "ready", "done"].includes(o.status) && !o.deducted) { o.deducted = true; stockMove = 1; }
+        else if (o.status === "cancelled" && o.deducted) { o.deducted = false; stockMove = -1; }
         await st.setJSON(key, o);
+        if (stockMove) { try { await applyUsage(req, o, stockMove, stockMove > 0 ? `Order #${o.no}` : `Cancelled #${o.no}`); } catch (e) { console.error("stock", e); } }
         return json(o);
       }
 
+
+      // ----- stock -----
+      if (parts[1] === "stock" && !parts[2] && method === "GET") {
+        const cur = await getInventory(req);
+        const lg = await shop().get("stocklog", { type: "json" });
+        return json({ inv: cur.data, log: ((lg && lg.log) || []).slice(0, 80) });
+      }
+      if (parts[1] === "stock" && parts[2] === "adjust" && method === "POST") {
+        const b = await req.json().catch(() => ({}));
+        const amount = Number(b.amount);
+        if (!Number.isFinite(amount) || amount < 0 || amount > 1e8) return bad("amount");
+        const modeA = ["add", "set", "remove"].includes(b.mode) ? b.mode : null;
+        if (!modeA) return bad("mode");
+        let delta = 0, found = false;
+        const inv = await updateInventory(req, (inv) => {
+          const it = inv.items.find((x) => x.id === b.id); if (!it) return false;
+          found = true; inv.sample = false;
+          const before = it.qty;
+          it.qty = Math.round((modeA === "add" ? before + amount : modeA === "remove" ? before - amount : amount) * 100) / 100;
+          if (modeA === "set" || it.qty > (it.full || 0)) it.full = Math.max(it.full || 0, it.qty);
+          delta = Math.round((it.qty - before) * 100) / 100;
+        });
+        if (!found) return bad("not_found", 404);
+        const reason = { add: "Restock", set: "Count", remove: "Waste / used" }[modeA] + (str(b.note, 60) ? ` · ${str(b.note, 60)}` : "");
+        await addLog([{ at: Date.now(), ing: b.id, delta, reason }]);
+        return json({ inv });
+      }
+      if (parts[1] === "stock" && parts[2] === "item" && method === "PUT") {
+        const b = await req.json().catch(() => ({}));
+        const name = str(b.name, 50); if (!name) return bad("name");
+        const unit = UNITS.includes(b.unit) ? b.unit : "pcs";
+        const group = str(b.group, 30) || "Other";
+        const low = Math.max(0, Number(b.low) || 0), full = Math.max(0, Number(b.full) || 0);
+        const inv = await updateInventory(req, (inv) => {
+          let it = b.id && inv.items.find((x) => x.id === b.id);
+          if (it) Object.assign(it, { name, group, low, full: full || it.full, unit: it.unit === unit ? unit : unit });
+          else { let id = slug(name) || "item"; while (inv.items.some((x) => x.id === id)) id += "-2"; const qty = Math.max(0, Number(b.qty) || 0); inv.items.push({ id, name, group, unit, qty, low, full: full || qty }); }
+        });
+        return json({ inv });
+      }
+      if (parts[1] === "stock" && parts[2] === "item" && parts[3] && method === "DELETE") {
+        const inv = await updateInventory(req, (inv) => { inv.items = inv.items.filter((x) => x.id !== parts[3]); });
+        return json({ inv });
+      }
+      if (parts[1] === "stock" && parts[2] === "usage" && method === "PUT") {
+        const b = await req.json().catch(() => ({}));
+        const inv = await updateInventory(req, (inv) => {
+          const ids = new Set(inv.items.map((x) => x.id));
+          const clean = (arr) => (Array.isArray(arr) ? arr.filter((x) => x && ids.has(x.ing) && Number(x.amt) > 0).map((x) => ({ ing: x.ing, amt: Math.round(Number(x.amt) * 1000) / 1000 })).slice(0, 20) : []);
+          if (b.recipes && typeof b.recipes === "object") for (const [k, v] of Object.entries(b.recipes)) inv.recipes[k] = { all: clean(v.all), takeout: clean(v.takeout) };
+          if (b.perPiece) inv.perPiece = clean(b.perPiece);
+          if (b.takeoutOrder) inv.takeoutOrder = clean(b.takeoutOrder);
+          if (b.flavors && typeof b.flavors === "object") for (const [f, v] of Object.entries(b.flavors)) if (v && ids.has(v.ing)) inv.flavors[f] = { ing: v.ing, amt: Math.max(0, Number(v.amt) || 0) };
+          if (b.dips && typeof b.dips === "object") for (const [d, v] of Object.entries(b.dips)) if (v && ids.has(v.ing)) inv.dips[d] = { ing: v.ing, amt: Math.max(0, Number(v.amt) || 0) };
+          if (typeof b.dipCup === "string" && (ids.has(b.dipCup) || b.dipCup === "")) inv.dipCup = b.dipCup;
+          inv.sample = false;
+        });
+        return json({ inv });
+      }
       if (parts[1] === "settings" && method === "PUT") {
         const b = await req.json().catch(() => ({}));
         const menu = await getMenu(req);

@@ -1,0 +1,190 @@
+/* Stock tab of the kitchen page: levels, restock / count / waste, usage settings, change log. */
+(() => {
+const { esc, api, clock } = UT;
+const $ = (s) => document.querySelector(s);
+let PASS = "", toast = () => {}, INV = null, LOG = [], GROUP = "All", timer = null;
+const ORDER = ["Chicken", "Sauces", "Dips", "Sides", "Drinks", "Packaging"];
+const INPUT_UNITS = { g: [["g", 1], ["kg", 1000]], ml: [["ml", 1], ["L", 1000]], oz: [["oz", 1]], pcs: [["pcs", 1]] };
+const UNIT_NAMES = { g: "grams (g)", oz: "ounces (oz)", ml: "millilitres (ml)", pcs: "pieces (pcs)" };
+
+function fq(q, unit) {
+  const n = Number(q) || 0, neg = n < 0 ? "−" : "", a = Math.abs(n);
+  const trim = (x, d) => { let t = x.toFixed(d); if (t.includes(".")) t = t.replace(/0+$/, "").replace(/\.$/, ""); return Number(t).toLocaleString("en-PH", { maximumFractionDigits: d }); };
+  if (unit === "g") return neg + (a >= 1000 ? trim(a / 1000, a >= 10000 ? 1 : 2) + " kg" : trim(a, 0) + " g");
+  if (unit === "ml") return neg + (a >= 1000 ? trim(a / 1000, 2) + " L" : trim(a, 0) + " ml");
+  if (unit === "oz") return neg + trim(a, 1) + " oz";
+  return neg + trim(a, 0) + " pcs";
+}
+const level = (it) => (it.qty <= 0 ? "out" : it.qty <= it.low ? "low" : "ok");
+const byIng = () => Object.fromEntries((INV ? INV.items : []).map((i) => [i.id, i]));
+
+document.addEventListener("kitchen-ready", () => {
+  PASS = window.KITCHEN.pass; toast = window.KITCHEN.toast;
+  load(); timer = setInterval(load, 30000);
+});
+document.addEventListener("stock-changed", () => setTimeout(load, 600));
+document.querySelectorAll("#tabs [data-tab]").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+function showTab(t) {
+  document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
+  $("#dash").hidden = t !== "orders"; $("#stockView").hidden = t !== "stock";
+  if (t === "stock") load();
+}
+$("#refreshStock").onclick = () => load(true);
+
+async function load(say) {
+  try { const r = await api("admin/stock", { pass: PASS }); INV = r.inv; LOG = r.log || []; render(); if (say) toast("Stock refreshed"); }
+  catch (e) { if (say) toast("Could not load stock"); }
+}
+
+function render() {
+  const items = INV.items, low = items.filter((i) => level(i) === "low"), out = items.filter((i) => level(i) === "out");
+  const nWarn = low.length + out.length, badge = $("#lowBadge");
+  badge.hidden = !nWarn; badge.textContent = nWarn;
+  /* alert on the Orders tab */
+  $("#lowAlert").innerHTML = nWarn ? `<div class="lowbar ${out.length ? "out" : ""}"><span>${out.length ? `<strong>Out of stock:</strong> ${out.map((i) => esc(i.name)).join(", ")}. ` : ""}${low.length ? `<strong>Running low:</strong> ${low.map((i) => `${esc(i.name)} (${fq(i.qty, i.unit)})`).join(", ")}` : ""}</span><button class="btn sm gold" data-goto-stock>Open stock</button></div>` : "";
+  const g = $("#lowAlert").querySelector("[data-goto-stock]"); if (g) g.onclick = () => showTab("stock");
+
+  $("#sampleNote").innerHTML = INV.sample ? `<div class="lowbar"><span><strong>These are sample amounts.</strong> Tap <em>Count</em> on each item and enter what you really have, and check "How much each order uses" below.</span></div>` : "";
+  $("#stockStats").innerHTML = [["Items tracked", items.length], ["Running low", low.length], ["Out of stock", out.length]].map(([l, v]) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`).join("");
+
+  const groups = [...new Set(items.map((i) => i.group))].sort((a, b) => (ORDER.indexOf(a) + 99) % 99 - (ORDER.indexOf(b) + 99) % 99 || a.localeCompare(b));
+  if (GROUP !== "All" && GROUP !== "Low" && !groups.includes(GROUP)) GROUP = "All";
+  $("#grpChips").innerHTML = ["All", "Low", ...groups].map((x) => `<button class="chip" data-grp="${esc(x)}" aria-pressed="${x === GROUP}">${x === "Low" ? `Low or out (${nWarn})` : esc(x)}</button>`).join("");
+  $("#grpChips").querySelectorAll("[data-grp]").forEach((b) => (b.onclick = () => { GROUP = b.dataset.grp; render(); }));
+
+  const show = groups.filter((gr) => GROUP === "All" || GROUP === "Low" || GROUP === gr);
+  $("#stockList").innerHTML = show.map((gr) => {
+    const rows = items.filter((i) => i.group === gr && (GROUP !== "Low" || level(i) !== "ok"));
+    if (!rows.length) return "";
+    return `<div class="sgroup"><h3>${esc(gr)}<span class="backend">${rows.length} item${rows.length > 1 ? "s" : ""}</span></h3>${rows.map(row).join("")}</div>`;
+  }).join("") || '<p class="backend">Nothing running low. Nice.</p>';
+
+  $("#stockLog").innerHTML = LOG.length ? LOG.slice(0, 40).map((l) => { const it = byIng()[l.ing]; return `<div class="logrow"><span class="backend">${clock(l.at)}</span><span>${esc(it ? it.name : l.ing)} · <span class="backend">${esc(l.reason)}</span></span><span class="${l.delta < 0 ? "neg" : "pos"}">${l.delta > 0 ? "+" : ""}${fq(l.delta, it ? it.unit : "pcs")}</span></div>`; }).join("") : '<p class="backend">No changes yet.</p>';
+  if ($("#usagePanel").open) renderUsage();
+}
+function row(it) {
+  const lv = level(it), full = Math.max(it.full || 0, it.qty, it.low * 2, 1), pct = Math.max(0, Math.min(100, (it.qty / full) * 100));
+  return `<div class="srow"><div class="nm"><strong>${esc(it.name)}</strong><small>Alert at ${fq(it.low, it.unit)}</small></div>
+  <div><div class="meter ${lv}"><i style="width:${pct}%"></i></div><div class="amt"><b>${fq(it.qty, it.unit)} left</b><span class="chipst ${lv}">${{ ok: "OK", low: "Low", out: "Out" }[lv]}</span><span>of ${fq(full, it.unit)}</span></div></div>
+  <div class="sacts"><button class="btn" data-adj="add" data-id="${esc(it.id)}">Restock</button><button class="btn ghost" data-adj="set" data-id="${esc(it.id)}">Count</button><button class="btn ghost" data-adj="remove" data-id="${esc(it.id)}">Waste</button><button class="btn ghost" data-edit="${esc(it.id)}">Edit</button></div></div>`;
+}
+$("#stockList").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.adj) adjustDialog(b.dataset.id, b.dataset.adj);
+  else if (b.dataset.edit) editDialog(b.dataset.edit);
+});
+$("#addItem").onclick = () => editDialog(null);
+
+/* ---------- dialogs ---------- */
+const M = $("#smodal"), BOX = $("#smbox");
+const openM = () => { M.hidden = false; const f = BOX.querySelector("input"); if (f) f.focus(); };
+const closeM = () => { M.hidden = true; };
+M.addEventListener("click", (e) => { if (e.target === M || e.target.closest("[data-cancel]")) closeM(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !M.hidden) closeM(); });
+
+function adjustDialog(id, mode) {
+  const it = byIng()[id]; if (!it) return;
+  const units = INPUT_UNITS[it.unit] || [["pcs", 1]];
+  const draw = () => {
+    BOX.innerHTML = `<h2>${esc(it.name)}</h2><p class="backend" style="margin:-6px 0 12px">Now: <strong>${fq(it.qty, it.unit)}</strong></p>
+    <div class="seg" role="group">${[["add", "Restock (add)"], ["set", "Count (set exact)"], ["remove", "Waste (remove)"]].map(([k, t]) => `<button data-m="${k}" aria-pressed="${k === mode}">${t}</button>`).join("")}</div>
+    <div class="f"><label for="adjAmt">${mode === "add" ? "How much did you add?" : mode === "set" ? "How much do you have right now?" : "How much was thrown away or used?"}</label><div class="inrow"><input id="adjAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><select id="adjUnit">${units.map(([u]) => `<option>${u}</option>`).join("")}</select></div><span class="err" id="adjErr">Enter a number</span></div>
+    <div class="f"><label for="adjNote">Note <small class="backend">optional</small></label><input id="adjNote" type="text" maxlength="60" placeholder="${mode === "add" ? "Supplier, delivery" : mode === "remove" ? "Spoiled, spilled" : "Morning count"}"></div>
+    <p class="backend" id="adjPrev"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" data-cancel>Cancel</button><button class="btn" id="adjSave">Save</button></div>`;
+    if (it.unit === "g" && mode !== "remove") $("#adjUnit").value = "kg";
+    BOX.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { mode = b.dataset.m; draw(); }));
+    const prev = () => { const v = parseFloat(($("#adjAmt").value || "").replace(",", ".")); const f = (units.find((u) => u[0] === $("#adjUnit").value) || [0, 1])[1]; if (!Number.isFinite(v)) { $("#adjPrev").textContent = ""; return null; } const amt = v * f, after = mode === "add" ? it.qty + amt : mode === "remove" ? it.qty - amt : amt; $("#adjPrev").textContent = `After saving: ${fq(after, it.unit)}`; return amt; };
+    $("#adjAmt").oninput = prev; $("#adjUnit").onchange = prev;
+    $("#adjSave").onclick = async () => {
+      const amt = prev(); $("#adjAmt").closest(".f").classList.toggle("bad", amt == null || amt < 0); if (amt == null || amt < 0) return;
+      $("#adjSave").disabled = true;
+      try { const r = await api("admin/stock/adjust", { method: "POST", pass: PASS, body: { id, mode, amount: amt, note: $("#adjNote").value } }); INV = r.inv; closeM(); toast("Stock saved"); load(); }
+      catch (e) { $("#adjSave").disabled = false; toast("Could not save. Try again"); }
+    };
+    $("#adjAmt").onkeydown = (e) => { if (e.key === "Enter") $("#adjSave").click(); };
+  };
+  draw(); openM();
+}
+
+function editDialog(id) {
+  const it = id ? byIng()[id] : null;
+  const groups = [...new Set([...ORDER, ...INV.items.map((i) => i.group)])];
+  const unit = it ? it.unit : "pcs";
+  const disp = (q, u) => (u === "g" && q >= 1000 ? [q / 1000, "kg"] : u === "ml" && q >= 1000 ? [q / 1000, "L"] : [q, u]);
+  const [lowV, lowU] = disp(it ? it.low : 0, unit), [fullV, fullU] = disp(it ? it.full || 0 : 0, unit);
+  BOX.innerHTML = `<h2>${it ? "Edit " + esc(it.name) : "Add stock item"}</h2>
+  <div class="f"><label for="eName">Name</label><input id="eName" type="text" maxlength="50" value="${esc(it ? it.name : "")}" placeholder="e.g. Paper napkins"><span class="err">Add a name</span></div>
+  <div class="f"><label for="eGroup">Group</label><select id="eGroup">${groups.map((gr) => `<option ${it && it.group === gr ? "selected" : ""}>${esc(gr)}</option>`).join("")}<option value="__new">New group…</option></select><input id="eGroupNew" type="text" maxlength="30" placeholder="Group name" hidden style="margin-top:6px"></div>
+  <div class="f"><label for="eUnit">Measured in</label><select id="eUnit" ${it ? "disabled" : ""}>${Object.entries(UNIT_NAMES).map(([u, n]) => `<option value="${u}" ${u === unit ? "selected" : ""}>${n}</option>`).join("")}</select>${it ? '<small class="backend">To change the unit, add a new item.</small>' : ""}</div>
+  ${it ? "" : `<div class="f"><label for="eQty">How much do you have now?</label><div class="inrow"><input id="eQty" type="text" inputmode="decimal" placeholder="0"><select id="eQtyU"></select></div></div>`}
+  <div class="f"><label for="eLow">Warn me when it drops to</label><div class="inrow"><input id="eLow" type="text" inputmode="decimal" value="${lowV || ""}"><select id="eLowU"></select></div></div>
+  <div class="f"><label for="eFull">Full stock level <small class="backend">for the bar</small></label><div class="inrow"><input id="eFull" type="text" inputmode="decimal" value="${fullV || ""}"><select id="eFullU"></select></div></div>
+  <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${it ? '<button class="btn ghost" id="eDel" style="color:var(--red)">Delete item</button>' : "<span></span>"}<div style="display:flex;gap:8px"><button class="btn ghost" data-cancel>Cancel</button><button class="btn" id="eSave">Save</button></div></div>`;
+  const fillU = () => { const u = $("#eUnit").value, opts = (INPUT_UNITS[u] || [["pcs", 1]]).map(([x]) => `<option>${x}</option>`).join(""); ["#eQtyU", "#eLowU", "#eFullU"].forEach((s) => { const el = $(s); if (el) el.innerHTML = opts; }); };
+  fillU(); $("#eUnit").onchange = fillU;
+  if (it) { $("#eLowU").value = lowU; $("#eFullU").value = fullU; }
+  $("#eGroup").onchange = (e) => { $("#eGroupNew").hidden = e.target.value !== "__new"; };
+  const val = (inp, sel) => { const u = $("#eUnit").value, v = parseFloat(($(inp).value || "0").replace(",", ".")) || 0, f = ((INPUT_UNITS[u] || []).find((x) => x[0] === $(sel).value) || [0, 1])[1]; return v * f; };
+  $("#eSave").onclick = async () => {
+    const name = $("#eName").value.trim(); $("#eName").closest(".f").classList.toggle("bad", !name); if (!name) return;
+    const group = $("#eGroup").value === "__new" ? $("#eGroupNew").value.trim() || "Other" : $("#eGroup").value;
+    const body = { id: it ? it.id : undefined, name, group, unit: $("#eUnit").value, low: val("#eLow", "#eLowU"), full: val("#eFull", "#eFullU") };
+    if (!it) body.qty = val("#eQty", "#eQtyU");
+    $("#eSave").disabled = true;
+    try { const r = await api("admin/stock/item", { method: "PUT", pass: PASS, body }); INV = r.inv; closeM(); render(); toast("Saved"); } catch (e) { $("#eSave").disabled = false; toast("Could not save"); }
+  };
+  const del = $("#eDel");
+  if (del) del.onclick = async () => {
+    if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "Tap again to delete"; return; }
+    try { const r = await api(`admin/stock/item/${encodeURIComponent(it.id)}`, { method: "DELETE", pass: PASS }); INV = r.inv; closeM(); render(); toast("Item deleted"); } catch (e) { toast("Could not delete"); }
+  };
+  openM();
+}
+
+/* ---------- usage settings ---------- */
+let UREC = null, USEL = "R1";
+$("#usagePanel").addEventListener("toggle", () => { if ($("#usagePanel").open) { UREC = null; renderUsage(); } });
+function renderUsage() {
+  if (!INV) return;
+  if (!UREC) UREC = structuredClone({ recipes: INV.recipes, perPiece: INV.perPiece, flavors: INV.flavors, dips: INV.dips, dipCup: INV.dipCup, takeoutOrder: INV.takeoutOrder });
+  const ing = INV.items, menu = UT.menu.items, I = byIng();
+  const sel = (v, extra = "") => `<select ${extra}>${ing.map((i) => `<option value="${esc(i.id)}" ${i.id === v ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select>`;
+  const rows = (arr, path) => (arr || []).map((x, i) => `<div class="urow">${sel(x.ing, `data-p="${path}" data-i="${i}" data-k="ing"`)}<div class="inrow" style="grid-template-columns:1fr auto;align-items:center"><input type="text" inputmode="decimal" value="${x.amt}" data-p="${path}" data-i="${i}" data-k="amt"><span class="backend">${esc((I[x.ing] || {}).unit || "")}</span></div><button class="x" data-del="${path}" data-i="${i}" aria-label="Remove">×</button></div>`).join("") + `<button class="linkb" data-addrow="${path}">+ Add ingredient</button>`;
+  const r = UREC.recipes[USEL] || (UREC.recipes[USEL] = { all: [], takeout: [] });
+  $("#usageBody").innerHTML = `
+  <p class="backend" style="margin-top:0">These amounts are taken out of stock for each order. Change them to match your real portions, then tap Save.</p>
+  <h4>Every piece of chicken uses</h4>${rows(UREC.perPiece, "perPiece")}
+  <h4 style="margin-top:16px">Sauce per piece of chicken</h4>${Object.entries(UREC.flavors).map(([f, v]) => `<div class="urow"><span>${esc(f)}</span><div class="inrow" style="grid-template-columns:1fr auto;align-items:center"><input type="text" inputmode="decimal" value="${v.amt}" data-fl="${esc(f)}"><span class="backend">${esc((I[v.ing] || {}).unit || "")}</span></div><span></span></div>`).join("")}
+  <h4 style="margin-top:16px">Each dip cup holds</h4>${Object.entries(UREC.dips).map(([d, v]) => `<div class="urow"><span>${esc(d)}</span><div class="inrow" style="grid-template-columns:1fr auto;align-items:center"><input type="text" inputmode="decimal" value="${v.amt}" data-dip="${esc(d)}"><span class="backend">${esc((I[v.ing] || {}).unit || "")}</span></div><span></span></div>`).join("")}
+  <div class="f" style="margin-top:8px"><label>Each dip also uses one</label>${sel(UREC.dipCup, 'id="uDipCup"')}</div>
+  <h4 style="margin-top:16px">Every take-out order also uses</h4>${rows(UREC.takeoutOrder, "takeoutOrder")}
+  <h4 style="margin-top:16px">Per menu item</h4>
+  <div class="f"><select id="uItem">${menu.map((m) => `<option value="${m.id}" ${m.id === USEL ? "selected" : ""}>${esc(/^[RCB]\d$/.test(m.id) ? m.id + " " : "")}${esc(m.n)}</option>`).join("")}</select></div>
+  <p class="backend" style="margin:0 0 4px">Always uses${byIdMenu(USEL).pcs ? ` (on top of ${byIdMenu(USEL).pcs} pcs of chicken, the sauce and dips above)` : ""}:</p>${rows(r.all, "r.all")}
+  <p class="backend" style="margin:12px 0 4px">Extra for take-out:</p>${rows(r.takeout, "r.takeout")}
+  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" id="uReset">Undo changes</button><button class="btn" id="uSave">Save usage</button></div>`;
+}
+const byIdMenu = (id) => UT.byId[id] || {};
+const arrFor = (p) => (p === "perPiece" ? UREC.perPiece : p === "takeoutOrder" ? UREC.takeoutOrder : p === "r.all" ? UREC.recipes[USEL].all : UREC.recipes[USEL].takeout);
+$("#usageBody").addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.id === "uItem") { USEL = t.value; renderUsage(); return; }
+  if (t.id === "uDipCup") { UREC.dipCup = t.value; return; }
+  if (t.dataset.p) { const a = arrFor(t.dataset.p)[+t.dataset.i]; if (t.dataset.k === "ing") { a.ing = t.value; renderUsage(); } else a.amt = parseFloat(t.value.replace(",", ".")) || 0; }
+  else if (t.dataset.fl) UREC.flavors[t.dataset.fl].amt = parseFloat(t.value.replace(",", ".")) || 0;
+  else if (t.dataset.dip) UREC.dips[t.dataset.dip].amt = parseFloat(t.value.replace(",", ".")) || 0;
+});
+$("#usageBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.addrow) { arrFor(b.dataset.addrow).push({ ing: INV.items[0].id, amt: 1 }); renderUsage(); }
+  else if (b.dataset.del) { arrFor(b.dataset.del).splice(+b.dataset.i, 1); renderUsage(); }
+  else if (b.id === "uReset") { UREC = null; renderUsage(); }
+  else if (b.id === "uSave") {
+    document.activeElement && document.activeElement.blur();
+    b.disabled = true;
+    try { const r = await api("admin/stock/usage", { method: "PUT", pass: PASS, body: UREC }); INV = r.inv; UREC = null; render(); renderUsage(); toast("Usage saved"); }
+    catch (err) { b.disabled = false; toast("Could not save"); }
+  }
+});
+})();

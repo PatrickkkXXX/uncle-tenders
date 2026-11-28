@@ -266,6 +266,42 @@ textarea{min-height:64px;resize:vertical}
 @media(max-width:900px){.rail{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.rail{grid-template-columns:minmax(0,1fr)}}
 
+.tabs{display:flex;gap:6px;padding:12px max(16px,2vw) 0;flex-wrap:wrap}
+.tabs button{min-height:44px;padding:0 18px;border-radius:12px 12px 0 0;border:1px solid var(--line);border-bottom:0;background:var(--surf);font-weight:800;font-size:16px;display:inline-flex;align-items:center;gap:8px}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--red)}
+.tabs .badge{background:var(--red);color:#fff;border-radius:99px;font-size:12px;padding:1px 8px}
+.lowbar{background:#fff1c9;color:#4a2c00;border:2px solid var(--gold);border-radius:14px;padding:12px 14px;margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-weight:600}
+.lowbar.out{background:#ffe1dc;border-color:#d1221a;color:#5a0d08}
+.sgroup{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 16px 10px;margin-bottom:14px}
+.sgroup h3{font-family:Figtree,sans-serif;font-weight:800;font-size:17px;padding:10px 0 4px;display:flex;justify-content:space-between}
+.srow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.6fr) auto;gap:8px 16px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.srow .nm strong{display:block}
+.srow .nm small{color:var(--mute)}
+.meter{height:12px;border-radius:99px;background:color-mix(in srgb,var(--line) 70%,transparent);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:99px;background:var(--ok)}
+.meter.low i{background:var(--gold)}.meter.out i{background:var(--red)}
+.amt{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-top:4px}
+.amt b{font-size:16px;white-space:nowrap}
+.amt span{color:var(--mute);white-space:nowrap}
+.chipst{font-size:12px;font-weight:800;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.chipst.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.chipst.low{background:#fff1c9;color:#7a4b00}.chipst.out{background:#ffe1dc;color:#a3170f}
+.sacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.sacts .btn{min-height:40px;font-size:14px;padding:0 12px}
+.urow{display:grid;grid-template-columns:minmax(0,1fr) 110px 44px;gap:8px;align-items:center;margin:6px 0}
+.urow input,.urow select{padding:9px 10px}
+.logrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.logrow .neg{color:var(--red);font-weight:800}.logrow .pos{color:var(--ok);font-weight:800}
+.modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(25,8,5,.55)}
+.modal[hidden]{display:none}
+.mbox{background:var(--bg);color:var(--ink);width:min(480px,100%);max-height:90vh;overflow:auto;border-radius:20px;padding:20px}
+.mbox h2{font-size:24px;margin-bottom:12px}
+.seg{display:inline-flex;background:var(--surf);border-radius:12px;padding:4px;gap:4px;margin-bottom:14px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;min-height:40px;padding:0 14px;border-radius:9px;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--red);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.inrow{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:8px}
+summary{cursor:pointer}
+@media(max-width:760px){.srow{grid-template-columns:minmax(0,1fr)}.sacts{justify-content:flex-start}}
 .daypick{display:inline-flex;align-items:center;gap:8px;font-weight:700}
 .daypick input{width:auto;min-height:44px;padding:8px 10px}
 .err-banner{background:#2a1700;color:#ffe9b0;padding:12px 16px;border-radius:12px;margin-bottom:14px;font-weight:700}
@@ -285,8 +321,9 @@ textarea{min-height:64px;resize:vertical}
   </form>
 </div>
 
+<nav class="tabs" id="tabs" hidden role="tablist"><button role="tab" data-tab="orders" aria-selected="true">Orders</button><button role="tab" data-tab="stock" aria-selected="false">Stock <span class="badge" id="lowBadge" hidden></span></button></nav>
 <div class="ownwrap" id="dash" hidden>
-  <div id="banner"></div>
+  <div id="banner"></div><div id="lowAlert"></div>
   <div class="ohead">
     <div><h1 id="dayTitle">Today's orders</h1><div class="backend" id="sync">Connecting…</div></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -306,9 +343,24 @@ textarea{min-height:64px;resize:vertical}
   </div>
   <section class="panel" id="qrsec" hidden style="margin-top:18px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><h3 style="margin:0">QR codes for your tables</h3><span class="backend" id="qrlink"></span></div><div class="qrgrid" id="qrgrid"></div><p class="backend" style="margin-top:12px">Print this page or screenshot each code, then put one on each table.</p></section>
 </div>
+
+<div class="ownwrap" id="stockView" hidden>
+  <div class="ohead">
+    <div><h1>Stock</h1><div class="backend">Used up automatically when you tap Start preparing, and put back if a started order is cancelled.</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="refreshStock">Refresh</button><button class="btn" id="addItem">Add stock item</button></div>
+  </div>
+  <div id="sampleNote"></div>
+  <div class="stats" id="stockStats"></div>
+  <div class="chips" id="grpChips" style="margin-bottom:14px"></div>
+  <div id="stockList"><p class="backend">Loading stock…</p></div>
+  <details class="panel" id="usagePanel"><summary><h3 style="display:inline">How much each order uses</h3></summary><div id="usageBody" style="margin-top:12px"></div></details>
+  <div class="panel"><h3>Recent stock changes</h3><div id="stockLog"></div></div>
+</div>
+<div class="modal" id="smodal" hidden><div class="mbox" role="dialog" aria-modal="true" id="smbox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="/common.js"></script>
 <script src="/qr.js"></script>
 <script src="/kitchen/kitchen.js"></script>
+<script src="/kitchen/stock.js"></script>
 </body>
 </html>
