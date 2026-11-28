@@ -22,31 +22,38 @@ $("#gateForm").onsubmit = async (e) => {
   $("#passErr").textContent = msg || ""; $("#f-pass").classList.toggle("bad", r !== "ok");
   if (r === "ok") { PASS = p; ss.set(p); start(); }
 };
-$("#lock").onclick = () => { ss.set(""); PASS = ""; clearInterval(timer); location.reload(); };
+$("#lock").onclick = () => { ss.set(""); PASS = ""; clearTimeout(timer); location.reload(); };
 
 async function start() {
   $("#gate").hidden = true; $("#dash").hidden = false; $("#lock").hidden = false;
   $("#day").value = DAY; $("#day").max = dayKey(Date.now());
-  await loadState(); await loadOrders(); timer = setInterval(loadOrders, 5000);
+  await loadState(); loop();
   setInterval(loadState, 60000);
+  setInterval(() => { if (lastOk) $("#sync").textContent = `Live · checked ${Math.max(0, Math.round((Date.now() - lastOk) / 1000))}s ago`; }, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) loadOrders(); });
+  addEventListener("focus", () => loadOrders());
+  addEventListener("online", () => loadOrders());
 }
+/* check for new orders every 3 s while the page is on screen, every 10 s in a background tab */
+let lastOk = 0, inflight = false;
+function loop() { clearTimeout(timer); loadOrders().finally(() => { timer = setTimeout(loop, document.hidden ? 10000 : 3000); }); }
 if (PASS) { const r = await login(PASS); if (r === "ok") start(); else { ss.set(""); PASS = ""; } }
 
 async function loadState() { try { SET = await api("state"); renderSide(); } catch (e) {} }
 async function loadOrders() {
-  if (document.hidden && seen) return;
+  if (inflight) return; inflight = true;
   try {
     const r = await api(`admin/orders?day=${encodeURIComponent(DAY)}`, { pass: PASS });
     const list = r.orders || [];
     const isToday = DAY === dayKey(Date.now());
     if (seen && isToday) { const fresh = list.filter((o) => !seen.has(o.id)); if (fresh.length) { toast(`New order #${fresh[0].no}${fresh[0].table ? " · table " + fresh[0].table : ""}`); beep(); } }
     const prev = seen; seen = new Set(list.map((o) => o.id)); ORD = list;
-    $("#sync").textContent = `Updated ${clock(Date.now())} · refreshes every 5 seconds`; $("#banner").innerHTML = "";
+    lastOk = Date.now(); $("#sync").textContent = "Live · checked just now"; $("#banner").innerHTML = "";
     render(prev);
   } catch (e) {
     if (e.status === 401) { ss.set(""); location.reload(); return; }
     $("#banner").innerHTML = `<div class="err-banner">Can't reach the server. Orders may be out of date. Retrying…</div>`;
-  }
+  } finally { inflight = false; }
 }
 function beep() { if (!audio || !$("#sound").checked) return; try { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(0.25, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.7); o.start(); o.stop(audio.currentTime + 0.7); } catch (e) {} }
 $("#sound").onchange = (e) => { if (e.target.checked && !audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); beep(); } catch (err) {} } };

@@ -203,7 +203,7 @@ function startPoll() {
       if (r.status === "done" || r.status === "cancelled") clearInterval(poll);
     } catch (e) { if (e.status === 404) { clearInterval(poll); } }
   };
-  tick(); poll = setInterval(tick, 6000);
+  tick(); poll = setInterval(tick, 4000);
 }
 $("#myOrder").onclick = () => { view = "track"; drawCart(); openM($("#drawer")); };
 $("#dBody").addEventListener("click", (e) => {
@@ -219,7 +219,7 @@ document.querySelectorAll(".modal").forEach((d) => d.addEventListener("click", (
 $("#drawer").addEventListener("close", () => { if (view === "checkout") grab(); });
 $("#again").onclick = () => { const l = ls.get("last", []); if (!l.length) return; l.forEach((x) => byId[x.id] && addLine({ ...x })); renderMenu(); openCart(); };
 $("#again").hidden = !ls.get("last", []).length;
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshState(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshState(); if (T0 && T0.id) startPoll(); } });
 
 async function refreshState() {
   try { const s = await api("state"); SET = { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {} }; online = true; }
