@@ -1,0 +1,45 @@
+{
+  "shop": {
+    "name": "Uncle Tenders",
+    "facebook": "https://www.facebook.com/uncletenders",
+    "messenger": "https://m.me/uncletenders",
+    "openMinutes": 600,
+    "closeMinutes": 1320,
+    "pay": {
+      "gcash": { "label": "GCash", "number": "0917 555 0123", "name": "Uncle Tenders" },
+      "maya": { "label": "Maya", "number": "0917 555 0123", "name": "Uncle Tenders" }
+    }
+  },
+  "flavors": ["Original", "Garlic Parmesan", "Honey Butter", "Buffalo", "Soy Garlic", "Salted Egg"],
+  "dips": [["Garlic Mayo", "#f4ecd2"], ["Cheese", "#f7c23a"], ["Honey Mustard", "#e0a325"], ["Ranch", "#eef0e4"]],
+  "categories": [
+    ["value", "Value meals", "Rice meals for one"],
+    ["flock", "Flock box", "Solo boxes with fries or baked mac"],
+    ["bundles", "Boneless bundles", "Sharing boxes, flavors tossed your way"],
+    ["barkada", "Barkada box", "The whole-group order"],
+    ["addons", "Add-ons", "Sides and sweets"],
+    ["drinks", "Drinks", "Ice cold"]
+  ],
+  "items": [
+    {"id":"R1","c":"value","n":"2-pc Rice Meal","d":"2 pcs boneless chicken, rice & dip","p":175,"pcs":2,"fl":1,"dp":1,"img":"/img/R1.jpg","a":{"k":"meal","t":2}},
+    {"id":"R2","c":"value","n":"3-pc Rice Meal","d":"3 pcs boneless chicken, rice & dip","p":195,"pcs":3,"fl":1,"dp":1,"img":"/img/R2.jpg","a":{"k":"meal","t":3}},
+    {"id":"C1","c":"flock","n":"Flock Box with Fries","d":"3 pcs boneless chicken, fries & dip","p":215,"pcs":3,"fl":1,"dp":1,"img":"/img/C1.jpg","a":{"k":"box","t":3,"fries":1}},
+    {"id":"C2","c":"flock","n":"Flock Box with Baked Mac","d":"3 pcs boneless chicken, baked mac & dip","p":245,"pcs":3,"fl":1,"dp":1,"img":"/img/C2.jpg","a":{"k":"box","t":3,"mac":1}},
+    {"id":"C3","c":"flock","n":"Flock Box Loaded","d":"3 pcs boneless chicken, fries, baked mac & dip","p":280,"pcs":3,"fl":1,"dp":1,"img":"/img/C3.jpg","a":{"k":"box","t":3,"fries":1,"mac":1}},
+    {"id":"B1","c":"bundles","n":"7-pc Bundle","d":"7 pcs boneless chicken, 1 flavor & 2 dips","p":295,"pcs":7,"fl":1,"dp":2,"a":{"k":"box","t":7,"cups":2}},
+    {"id":"B2","c":"bundles","n":"15-pc Bundle","d":"15 pcs boneless chicken, 1 flavor & 2 dips","p":560,"pcs":15,"fl":1,"dp":2,"a":{"k":"box","t":9,"cups":2}},
+    {"id":"B3","c":"bundles","n":"15-pc Two-Flavor Bundle","d":"15 pcs boneless chicken, 2 flavors & 2 dips","p":590,"pcs":15,"fl":2,"dp":2,"a":{"k":"box","t":9,"cups":2}},
+    {"id":"BK","c":"barkada","n":"Barkada Box","d":"30 pcs boneless chicken, 4 flavors & 4 dips","p":1150,"pcs":30,"fl":4,"dp":4,"tag":"4 flavors","a":{"k":"big"}},
+    {"id":"A1","c":"addons","n":"Cajun Fries","d":"Fries with cajun seasoning","p":130,"a":{"k":"fries","cajun":1}},
+    {"id":"A2","c":"addons","n":"Animal Style Fries","d":"Loaded fries with cheese and sauce","p":160,"a":{"k":"fries","animal":1}},
+    {"id":"A3","c":"addons","n":"Tallos Churros","d":"4 pcs + dip","p":140,"dp":1,"dipList":["Chocolate","Caramel"],"a":{"k":"churros"}},
+    {"id":"A4","c":"addons","n":"Baked Mac","d":"Creamy baked macaroni","p":80,"a":{"k":"mac"}},
+    {"id":"A5","c":"addons","n":"Rice","d":"Extra cup of rice","p":25,"a":{"k":"rice"}},
+    {"id":"D1","c":"drinks","n":"Bottled Coke","d":"Bottle","p":20,"a":{"k":"bottle","col":"#3b1a10","lab":"#d81e1e"}},
+    {"id":"D2","c":"drinks","n":"Bottled Sprite","d":"Bottle","p":20,"a":{"k":"bottle","col":"#9fd7a8","lab":"#1f8a3c"}},
+    {"id":"D3","c":"drinks","n":"Bottled Royal","d":"Bottle","p":20,"a":{"k":"bottle","col":"#f39a1e","lab":"#1f4fb8"}},
+    {"id":"D4","c":"drinks","n":"Bottled Water","d":"Bottle","p":20,"a":{"k":"bottle","col":"#d8eefc","lab":"#5aa7d9"}},
+    {"id":"D5","c":"drinks","n":"1.5 L Coke","d":"Good for sharing","p":125,"a":{"k":"bottle","col":"#3b1a10","lab":"#d81e1e","big":1}},
+    {"id":"D6","c":"drinks","n":"1.5 L Royal","d":"Good for sharing","p":110,"a":{"k":"bottle","col":"#f39a1e","lab":"#1f4fb8","big":1}}
+  ]
+}

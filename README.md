@@ -1,28 +1,33 @@
-# Uncle Tenders — table QR menu
+# Uncle Tenders — table QR ordering
 
 Customers scan the QR code on their table, order from their phone, and pay at the counter or with GCash/Maya.
-The owner opens `#owner` on the same site to see and manage orders.
+Staff see orders live on a separate kitchen page that needs a passcode.
 
-## Files
-| File | What it is |
-|---|---|
-| `index.html` | The whole site: customer menu + owner kitchen view. Shop settings (hours, GCash/Maya numbers, PIN, Firebase config) are in the `SHOP` block near the bottom. |
-| `img/` | Food photos (`R1.jpg`, `C3.jpg`…). Add a photo named after the item code to use it. |
-| `qr.js` | QR code maker used by the owner view (MIT licence, Kazuhiko Arase). |
-| `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
+## Pages
+| Address | Who | What |
+|---|---|---|
+| `/` | Customers | The menu. Opened from the table QR code, e.g. `/#table-5`. |
+| `/kitchen/` | Staff only | Live orders, payments, sold-out switches, photo uploads, table QR codes. Passcode protected. There is no link to it from the menu. |
 
-## Links
-- Menu: `https://<your-username>.github.io/uncle-tenders/`
-- Table 5: `https://<your-username>.github.io/uncle-tenders/#table-5`
-- Owner view: `https://<your-username>.github.io/uncle-tenders/#owner`
+## One-time setup on Netlify
+1. Netlify → your site → **Site configuration → Environment variables → Add a variable**.
+2. Key: `OWNER_PASS`. Value: the kitchen passcode (use something long, not 1234). Save.
+3. **Deploys → Trigger deploy → Deploy site** so the new passcode is used.
+
+Orders, settings and uploaded photos are stored in Netlify Blobs (built into Netlify, nothing else to sign up for).
+
+## Changing the menu
+Everything about the menu is in `menu.json`: prices, item names, flavors, dips, opening hours (minutes after midnight, so 600 = 10:00 AM and 1320 = 10:00 PM) and the GCash/Maya numbers. Prices are checked on the server from this same file, so customers can't change them.
 
 ## Updating the site
-1. Replace the changed files in this folder.
-2. In GitHub Desktop: write a short summary (e.g. "New prices"), click **Commit to main**, then **Push origin**.
-3. The live site updates in about a minute.
+1. Change files in this folder (or let Claude save them here).
+2. GitHub Desktop → write a short summary → **Commit to main** → **Push origin**.
+3. Netlify redeploys automatically in about a minute.
 
-## Before opening
-- [ ] Replace sample flavors, dips, hours, GCash/Maya number and the owner PIN in `index.html`.
-- [ ] Connect Firebase so orders reach the owner view from every customer's phone (until then, orders stay in the phone that placed them).
-- [ ] Replace AI preview photos with real ones.
-- [ ] Print the table QR codes from the owner view **after** the site is live on its GitHub address.
+## Files
+- `index.html`, `app.js` — customer menu
+- `kitchen/index.html`, `kitchen/kitchen.js` — staff kitchen page
+- `common.js` — shared drawings and helpers
+- `menu.json` — the menu and shop settings
+- `netlify/functions/api.mjs` — order storage and passcode check
+- `img/` — food photos; `qr.js` — QR code maker (MIT licence, Kazuhiko Arase)
