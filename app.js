@@ -33,7 +33,8 @@ function save() { ls.set("cart", cart); renderBadges(); }
 
 /* pop-ups: plain fixed layers, because the built-in dialog element misplaces on some iPhones */
 const isShown = (el) => !el.hidden;
-function openM(el) { el.hidden = false; document.body.classList.add("locked"); }
+let zTop = 60;
+function openM(el) { el.style.zIndex = ++zTop; el.hidden = false; document.body.classList.add("locked"); }
 function closeM(el) { if (!el || el.hidden) return; el.hidden = true; if (!document.querySelector(".modal:not([hidden])")) document.body.classList.remove("locked"); el.dispatchEvent(new Event("close")); }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const o = [...document.querySelectorAll(".modal:not([hidden])")].pop(); if (o) closeM(o); } });
 
