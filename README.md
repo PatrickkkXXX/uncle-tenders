@@ -7,7 +7,7 @@ Staff see orders live on a separate kitchen page that needs a passcode.
 | Address | Who | What |
 |---|---|---|
 | `/` | Customers | The menu. Opened from the table QR code, e.g. `/#table-5`. |
-| `/kitchen/` | Staff only | Live orders, payments, sold-out switches, photo uploads, table QR codes. Passcode protected. There is no link to it from the menu. |
+| `/kitchen/` | Staff only | Passcode protected, not linked from the menu. Tabs: Orders (live orders + table requests), Sales (revenue, profit, peak hours, closing), Customers (regulars, first-timers, lapsed, stamp cards), Expenses (costs, bills to pay), Stock, Settings (promo banner, wait time, stamp card rules, QR codes, sold out, photos). |
 
 ## One-time setup on Netlify
 1. Netlify → your site → **Site configuration → Environment variables → Add a variable**.
@@ -26,7 +26,7 @@ Everything about the menu is in `menu.json`: prices, item names, flavors, dips, 
 
 ## Files
 - `index.html`, `app.js` — customer menu
-- `kitchen/index.html`, `kitchen/kitchen.js` — staff kitchen page
+- `kitchen/index.html`, `kitchen/*.js` — staff kitchen page (orders, sales, customers, expenses, stock)
 - `common.js` — shared drawings and helpers
 - `menu.json` — the menu and shop settings
 - `netlify/functions/api.mjs` — order storage and passcode check

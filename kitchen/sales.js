@@ -1,0 +1,99 @@
+/* Sales tab: revenue, profit, peak hours, best sellers, payment split, end-of-day closing. */
+(() => {
+const { esc, peso, dayKey } = UT;
+const $ = (s) => document.querySelector(s);
+let K = null, R = "today", DATA = null;
+const today = () => dayKey(Date.now());
+const shift = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const nice = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-PH", { month: "short", day: "numeric", timeZone: "UTC" });
+function range(r) {
+  const t = today();
+  if (r === "today") return [t, t];
+  if (r === "yesterday") return [shift(t, -1), shift(t, -1)];
+  if (r === "7") return [shift(t, -6), t];
+  if (r === "30") return [shift(t, -29), t];
+  if (r === "month") return [t.slice(0, 8) + "01", t];
+  if (r === "lastmonth") { const f = shift(t.slice(0, 8) + "01", -1); return [f.slice(0, 8) + "01", f]; }
+  return [$("#sFrom").value || t, $("#sTo").value || t];
+}
+document.addEventListener("kitchen-ready", () => { K = window.KITCHEN; if (!$("#salesView").hidden) load(); });
+document.addEventListener("tab-sales", () => { if (K) load(); });
+$("#rng").addEventListener("click", (e) => { const b = e.target.closest("[data-r]"); if (!b) return; R = b.dataset.r; load(); });
+$("#sGo").onclick = () => { R = "custom"; load(); };
+$("#printBtn").onclick = () => window.print();
+
+async function load() {
+  const [from, to] = range(R);
+  document.querySelectorAll("#rng [data-r]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.r === R));
+  $("#sFrom").value = from; $("#sTo").value = to; $("#sFrom").max = $("#sTo").max = today();
+  $("#salesSub").textContent = from === to ? nice(from) : `${nice(from)} to ${nice(to)}`;
+  try { DATA = await K.call(`admin/sales?from=${from}&to=${to}`); render(); }
+  catch (e) { $("#salesBody").innerHTML = `<p class="backend">${e.code === "range_too_long" ? "Pick 93 days or fewer." : "Could not load sales. Try again."}</p>`; }
+}
+const pct = (a, b) => (b ? Math.round(((a - b) / b) * 100) : null);
+function chg(a, b, invert) { const p = pct(a, b); if (p === null) return '<div class="chg">no data before</div>'; const up = p >= 0; return `<div class="chg ${up !== !!invert ? "up" : "down"}">${up ? "▲" : "▼"} ${Math.abs(p)}% vs before</div>`; }
+
+function render() {
+  const D = DATA, days = D.days;
+  const T = days.reduce((a, d) => { a.orders += d.orders; a.sales += d.sales; a.cancelled += d.cancelled; a.discount += d.discount; a.unpaid += d.unpaid; return a; }, { orders: 0, sales: 0, cancelled: 0, discount: 0, unpaid: 0 });
+  const profit = T.sales - D.expenses.total, prevProfit = D.prev.sales - D.prev.expenses;
+  const avg = T.orders ? T.sales / T.orders : 0, prevAvg = D.prev.orders ? D.prev.sales / D.prev.orders : 0;
+  const pay = {}, mode = { dine: { n: 0, s: 0 }, takeout: { n: 0, s: 0 } }, hours = Array.from({ length: 24 }, () => ({ n: 0, s: 0 })), items = {}, phones = new Set(), tables = {};
+  for (const d of days) {
+    for (const [k, v] of Object.entries(d.pay)) { const p = pay[k] || (pay[k] = { n: 0, s: 0, paid: 0 }); p.n += v.n; p.s += v.s; p.paid += v.paid; }
+    for (const k of ["dine", "takeout"]) { mode[k].n += d.mode[k].n; mode[k].s += d.mode[k].s; }
+    d.hours.forEach((h, i) => { hours[i].n += h.n; hours[i].s += h.s; });
+    for (const [k, v] of Object.entries(d.items)) { const it = items[k] || (items[k] = { q: 0, r: 0 }); it.q += v.q; it.r += v.r; }
+    (d.phones || []).forEach((p) => phones.add(p));
+    for (const [t, n] of Object.entries(d.tables || {})) tables[t] = (tables[t] || 0) + n;
+  }
+  const kpis = [
+    ["Sales", peso(Math.round(T.sales)), chg(T.sales, D.prev.sales)],
+    ["Orders", T.orders, chg(T.orders, D.prev.orders)],
+    ["Average order", peso(Math.round(avg)), chg(avg, prevAvg)],
+    ["Expenses", peso(Math.round(D.expenses.total)), chg(D.expenses.total, D.prev.expenses, true)],
+    ["Estimated profit", (profit < 0 ? "−" : "") + peso(Math.abs(Math.round(profit))), chg(profit, prevProfit)],
+    ["Rating", D.feedback.count ? `${D.feedback.avg.toFixed(1)} ★` : "–", `<div class="chg">${D.feedback.count} rating${D.feedback.count === 1 ? "" : "s"}</div>`],
+  ];
+  const single = days.length === 1;
+  /* daily chart */
+  const mx = Math.max(1, ...days.map((d) => d.sales)), best = days.reduce((a, d) => (d.sales > a.sales ? d : a), days[0]);
+  const step = days.length > 16 ? Math.ceil(days.length / 10) : 1;
+  const daily = single ? "" : `<div class="panel"><h3>Sales per day</h3><p class="backend" style="margin-top:-6px">Best day: ${nice(best.day)} with ${peso(Math.round(best.sales))}</p><div class="dbars">${days.map((d) => `<div class="${d === best && d.sales ? "hi" : ""}" title="${nice(d.day)}: ${peso(Math.round(d.sales))}, ${d.orders} orders">${days.length <= 10 && d.sales ? `<b>${peso(Math.round(d.sales))}</b>` : ""}<i style="height:${(d.sales / mx) * 88}%"></i></div>`).join("")}</div><div class="dlabels">${days.map((d, i) => `<span>${i % step === 0 ? nice(d.day).replace(/^\w+ /, "") : ""}</span>`).join("")}</div></div>`;
+  /* peak hours: shop hours only */
+  const o = Math.floor(UT.menu.shop.openMinutes / 60), c = Math.ceil(UT.menu.shop.closeMinutes / 60);
+  const hrs = hours.map((h, i) => ({ ...h, i })).filter((h) => (h.i >= o && h.i < c) || h.n);
+  const hmx = Math.max(1, ...hrs.map((h) => h.n)), peak = hrs.reduce((a, h) => (h.n > a.n ? h : a), { n: 0 });
+  const hl = (i) => `${i % 12 || 12}${i < 12 ? "a" : "p"}`;
+  const peakHtml = `<div class="panel"><h3>Busiest hours</h3><p class="backend" style="margin-top:-6px">${peak.n ? `Peak: ${hl(peak.i)}–${hl((peak.i + 1) % 24)} with ${peak.n} order${peak.n > 1 ? "s" : ""}. Have extra hands ready then.` : "No orders yet."}</p><div class="dbars" style="height:140px">${hrs.map((h) => `<div class="${h.i === peak.i && h.n ? "hi" : ""}" title="${hl(h.i)}: ${h.n} orders, ${peso(Math.round(h.s))}"><i style="height:${(h.n / hmx) * 90}%"></i></div>`).join("")}</div><div class="dlabels">${hrs.map((h) => `<span>${hl(h.i)}</span>`).join("")}</div></div>`;
+  /* best sellers */
+  const rows = Object.entries(items).map(([id, v]) => ({ id, ...v, n: (UT.byId[id] && UT.byId[id].n) || id })).sort((a, b) => b.r - a.r);
+  const bestHtml = `<div class="panel"><h3>Best sellers</h3>${rows.length ? `<div class="scroll"><table class="dt"><thead><tr><th>Item</th><th class="n">Sold</th><th class="n">Revenue</th><th class="n">Share</th></tr></thead><tbody>${rows.slice(0, 12).map((r) => `<tr><td>${esc(r.n)}</td><td class="n">${r.q}</td><td class="n">${peso(Math.round(r.r))}</td><td class="n">${T.sales ? Math.round((r.r / (T.sales + T.discount)) * 100) : 0}%</td></tr>`).join("")}</tbody></table></div>${rows.length > 2 ? `<p class="backend">Slowest: ${rows.slice(-2).map((r) => esc(r.n)).join(", ")}. Consider a promo or bundle.</p>` : ""}` : '<p class="backend">No sales yet.</p>'}</div>`;
+  /* payments & closing */
+  const PL = { counter: "Counter (cash/card)", gcash: "GCash", maya: "Maya" };
+  const payRows = Object.entries(pay).filter(([, v]) => v.n);
+  const payHtml = `<div class="panel"><h3>${single ? "End-of-day closing" : "Payments"}</h3><div class="scroll"><table class="dt"><thead><tr><th>Method</th><th class="n">Orders</th><th class="n">Total</th><th class="n">Collected</th></tr></thead><tbody>${payRows.map(([k, v]) => `<tr><td>${PL[k] || esc(k)}</td><td class="n">${v.n}</td><td class="n">${peso(Math.round(v.s))}</td><td class="n">${peso(Math.round(v.paid))}</td></tr>`).join("") || '<tr><td colspan="4" class="backend">No orders.</td></tr>'}</tbody></table></div>
+    ${single ? `<p style="margin:10px 0 0"><strong>Cash drawer should have:</strong> ${peso(Math.round((pay.counter || { paid: 0 }).paid))} from counter payments (plus your starting cash).</p>` : ""}
+    ${T.unpaid ? `<p style="color:var(--red);font-weight:700">Not marked paid: ${peso(Math.round(T.unpaid))}. Check these before closing.</p>` : ""}
+    <p class="backend">Dine-in ${mode.dine.n} orders (${peso(Math.round(mode.dine.s))}) · Take-out ${mode.takeout.n} orders (${peso(Math.round(mode.takeout.s))})${T.cancelled ? ` · ${T.cancelled} cancelled` : ""}${T.discount ? ` · Rewards given ${peso(T.discount)}` : ""}</p></div>`;
+  /* expenses & customers */
+  const ex = Object.entries(D.expenses.byCat).sort((a, b) => b[1] - a[1]), exm = Math.max(1, ...ex.map((e) => e[1]));
+  const exHtml = `<div class="panel"><h3>Where the money went</h3>${ex.length ? ex.map(([k, v]) => `<div class="brow"><span>${esc(k)}</span><div><div class="b" style="width:${Math.max(4, (v / exm) * 100)}%"></div></div><span class="num">${peso(Math.round(v))}</span></div>`).join("") : '<p class="backend">No expenses recorded for these dates. Add them in the Expenses tab to see your profit.</p>'}<p class="backend">Profit here is sales minus recorded expenses for the same dates.</p></div>`;
+  const tb = Object.entries(tables).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const custHtml = `<div class="panel"><h3>Customers & feedback</h3><p style="margin-top:0">${phones.size} customer${phones.size === 1 ? "" : "s"} left their number · <strong>${D.newCustomers}</strong> new</p>${tb.length ? `<p class="backend">Busiest tables: ${tb.map(([t, n]) => `Table ${esc(t)} (${n})`).join(", ")}</p>` : ""}${D.feedback.recent.length ? D.feedback.recent.slice(0, 6).map((f) => `<div class="rv"><span class="st">${"★".repeat(f.stars)}${"☆".repeat(5 - f.stars)}</span> <strong>${esc(f.name)}</strong> · #${esc(f.no)}${f.comment ? `<br>“${esc(f.comment)}”` : ""}</div>`).join("") : '<p class="backend">No ratings yet.</p>'}</div>`;
+
+  $("#salesBody").innerHTML = `<div class="stats">${kpis.map(([l, v, c]) => `<div class="stat kpi"><small>${l}</small><b>${v}</b>${c}</div>`).join("")}</div>${daily}<div class="grid2">${peakHtml}${bestHtml}</div><div class="grid2">${payHtml}${exHtml}</div><div class="grid2">${custHtml}</div>`;
+  DATA._rows = { days, items: rows };
+}
+
+$("#csvBtn").onclick = () => {
+  if (!DATA) return;
+  const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = [["Date", "Orders", "Sales", "Cancelled", "Rewards", "Counter", "GCash", "Maya", "Unpaid"].join(",")];
+  for (const d of DATA.days) lines.push([d.day, d.orders, d.sales, d.cancelled, d.discount, d.pay.counter.s, d.pay.gcash.s, d.pay.maya.s, d.unpaid].join(","));
+  lines.push("", ["Item", "Sold", "Revenue"].join(","));
+  for (const r of DATA._rows.items) lines.push([q(r.n), r.q, r.r].join(","));
+  const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv" }), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `uncle-tenders-sales-${DATA.from}-to-${DATA.to}.csv`; document.body.appendChild(a); a.click(); a.remove();
+};
+})();

@@ -23,12 +23,8 @@ document.addEventListener("kitchen-ready", () => {
   load(); timer = setInterval(load, 30000);
 });
 document.addEventListener("stock-changed", () => setTimeout(load, 600));
-document.querySelectorAll("#tabs [data-tab]").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
-function showTab(t) {
-  document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
-  $("#dash").hidden = t !== "orders"; $("#stockView").hidden = t !== "stock";
-  if (t === "stock") load();
-}
+document.addEventListener("tab-stock", () => { if (PASS) load(); });
+const showTab = (t) => window.KITCHEN.showTab(t);
 $("#refreshStock").onclick = () => load(true);
 
 async function load(say) {
@@ -89,6 +85,7 @@ function adjustDialog(id, mode) {
     BOX.innerHTML = `<h2>${esc(it.name)}</h2><p class="backend" style="margin:-6px 0 12px">Now: <strong>${fq(it.qty, it.unit)}</strong></p>
     <div class="seg" role="group">${[["add", "Restock (add)"], ["set", "Count (set exact)"], ["remove", "Waste (remove)"]].map(([k, t]) => `<button data-m="${k}" aria-pressed="${k === mode}">${t}</button>`).join("")}</div>
     <div class="f"><label for="adjAmt">${mode === "add" ? "How much did you add?" : mode === "set" ? "How much do you have right now?" : "How much was thrown away or used?"}</label><div class="inrow"><input id="adjAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><select id="adjUnit">${units.map(([u]) => `<option>${u}</option>`).join("")}</select></div><span class="err" id="adjErr">Enter a number</span></div>
+    ${mode === "add" ? `<div class="f"><label for="adjCost">Cost (₱) <small class="backend">optional, saved as an expense</small></label><input id="adjCost" type="text" inputmode="decimal" placeholder="0"></div>` : ""}
     <div class="f"><label for="adjNote">Note <small class="backend">optional</small></label><input id="adjNote" type="text" maxlength="60" placeholder="${mode === "add" ? "Supplier, delivery" : mode === "remove" ? "Spoiled, spilled" : "Morning count"}"></div>
     <p class="backend" id="adjPrev"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" data-cancel>Cancel</button><button class="btn" id="adjSave">Save</button></div>`;
@@ -99,7 +96,7 @@ function adjustDialog(id, mode) {
     $("#adjSave").onclick = async () => {
       const amt = prev(); $("#adjAmt").closest(".f").classList.toggle("bad", amt == null || amt < 0); if (amt == null || amt < 0) return;
       $("#adjSave").disabled = true;
-      try { const r = await api("admin/stock/adjust", { method: "POST", pass: PASS, body: { id, mode, amount: amt, note: $("#adjNote").value } }); INV = r.inv; closeM(); toast("Stock saved"); load(); }
+      try { const r = await api("admin/stock/adjust", { method: "POST", pass: PASS, body: { id, mode, amount: amt, note: $("#adjNote").value, cost: $("#adjCost") ? parseFloat(($("#adjCost").value || "").replace(/[,₱\s]/g, "")) || 0 : 0 } }); INV = r.inv; closeM(); toast("Stock saved"); load(); }
       catch (e) { $("#adjSave").disabled = false; toast("Could not save. Try again"); }
     };
     $("#adjAmt").onkeydown = (e) => { if (e.key === "Enter") $("#adjSave").click(); };

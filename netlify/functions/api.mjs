@@ -29,9 +29,24 @@ async function getMenu(req) {
   return MENU;
 }
 
+const DEFAULT_REWARDS = { on: true, needed: 10, minSpend: 150, value: 175 };
 async function getSettings() {
   const s = (await shop().get("settings", { type: "json" })) || {};
-  return { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {} };
+  return { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {}, promo: s.promo || "", wait: s.wait || 0, rewards: { ...DEFAULT_REWARDS, ...(s.rewards || {}) } };
+}
+const normPhone = (p) => { const d = String(p || "").replace(/[^\d]/g, ""); if (/^639\d{9}$/.test(d)) return "0" + d.slice(2); return /^09\d{9}$/.test(d) ? d : ""; };
+const hourOf = (t) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", hour: "numeric", hourCycle: "h23" }).format(new Date(t))) % 24;
+// Read-modify-write of a JSON blob, retried if someone else saved in between.
+async function casJSON(store, key, fn, init) {
+  for (let i = 0; i < 8; i++) {
+    const cur = await store.getWithMetadata(key, { type: "json" });
+    const data = structuredClone(cur ? cur.data : init);
+    const out = await fn(data);
+    if (out === false) return { data: cur ? cur.data : init, skipped: true };
+    const res = cur ? await store.setJSON(key, data, { onlyIfMatch: cur.etag }) : await store.setJSON(key, data, { onlyIfNew: true });
+    if (res.modified) return { data, out };
+  }
+  throw new Error("busy: " + key);
 }
 
 function ownerCheck(req) {
@@ -47,7 +62,7 @@ const keyFor = (id) => {
   const m = /^(\d{4}-\d{2}-\d{2})_([0-9a-f-]{36})$/.exec(id || "");
   return m ? `${m[1]}/${m[2]}` : null;
 };
-const publicView = (o) => ({ id: o.id, no: o.no, status: o.status, paid: o.paid, payRef: o.payRef || "", pay: o.pay, total: o.total });
+const publicView = (o) => ({ id: o.id, no: o.no, status: o.status, paid: o.paid, payRef: o.payRef || "", pay: o.pay, total: o.total, discount: o.discount || 0, stamped: !!o.stamped, rated: !!o.rating });
 
 async function nextNumber(day) {
   const st = orders(), key = `count/${day}`;
@@ -117,6 +132,18 @@ async function createOrder(req) {
     lines.push({ id: it.id, n: `${/^[RCB]\d$/.test(it.id) ? it.id + " " : ""}${it.n}`, qty, fl, dp, note: lnote, o, t });
   }
 
+  // Stamp-card reward: reserve it now, give it back if the order is cancelled.
+  let discount = 0;
+  const cphone = normPhone(phone);
+  if (b.useReward) {
+    const rw = settings.rewards;
+    if (!rw.on || !cphone) return bad("no_reward");
+    const r = await casJSON(shop(), "customers", (d) => { const c = d.map[cphone]; if (!c || c.rewards < 1) return false; c.rewards--; c.redeemed = (c.redeemed || 0) + 1; }, { map: {} });
+    if (r.skipped) return bad("no_reward");
+    discount = Math.min(rw.value, total);
+  }
+  const subtotal = total;
+  total = subtotal - discount;
   const day = manilaDay();
   const uuid = randomUUID();
   const id = `${day}_${uuid}`;
@@ -124,12 +151,69 @@ async function createOrder(req) {
   const order = {
     id, no: String(n).padStart(3, "0"), at: Date.now(), status: "new", paid: false, payRef: "",
     mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table: mode === "dine" ? table : "",
-    when: mode === "dine" ? `Table ${table}` : `Pick up ${time}`, name, phone, pay, payL: PAYS[pay], note, lines, total,
+    when: mode === "dine" ? `Table ${table}` : `Pick up ${time}`, name, phone, pay, payL: PAYS[pay], note, lines, subtotal, discount, total,
   };
   await orders().setJSON(`${day}/${uuid}`, order);
   return json(order, 201);
 }
 
+
+
+// ---------------- customers & stamp card ----------------
+async function customerApply(o, sign, rw) {
+  const p = normPhone(o.phone);
+  if (!p) return;
+  await casJSON(shop(), "customers", (d) => {
+    const c = d.map[p] || (d.map[p] = { phone: p, name: o.name, first: o.at, last: o.at, orders: 0, spent: 0, items: {}, stamps: 0, rewards: 0, redeemed: 0 });
+    if (sign > 0) { c.name = o.name; c.first = Math.min(c.first || o.at, o.at); c.last = Math.max(c.last || 0, o.at); }
+    c.orders = Math.max(0, c.orders + sign);
+    c.spent = Math.max(0, Math.round((c.spent + sign * o.total) * 100) / 100);
+    for (const l of o.lines || []) c.items[l.id] = Math.max(0, (c.items[l.id] || 0) + sign * l.qty);
+    if (o.stamped) {
+      if (sign > 0) { c.stamps++; while (c.stamps >= rw.needed) { c.stamps -= rw.needed; c.rewards++; } }
+      else { c.stamps--; if (c.stamps < 0) { if (c.rewards > 0) { c.rewards--; c.stamps += rw.needed; } else c.stamps = 0; } }
+    }
+  }, { map: {} });
+}
+async function giveRewardBack(o) {
+  const p = normPhone(o.phone); if (!p) return;
+  await casJSON(shop(), "customers", (d) => { const c = d.map[p]; if (!c) return false; c.rewards++; c.redeemed = Math.max(0, (c.redeemed || 0) - 1); }, { map: {} });
+}
+
+// ---------------- sales summaries ----------------
+async function listDay(day) {
+  const st = orders();
+  const { blobs } = await st.list({ prefix: `${day}/` });
+  return (await Promise.all(blobs.map((x) => st.get(x.key, { type: "json" })))).filter(Boolean);
+}
+function summarize(list) {
+  const pay = () => ({ n: 0, s: 0, paid: 0 });
+  const s = { orders: 0, cancelled: 0, sales: 0, discount: 0, unpaid: 0, pay: { counter: pay(), gcash: pay(), maya: pay() }, mode: { dine: { n: 0, s: 0 }, takeout: { n: 0, s: 0 } }, hours: Array.from({ length: 24 }, () => ({ n: 0, s: 0 })), items: {}, phones: [], tables: {} };
+  for (const o of list) {
+    if (o.status === "cancelled") { s.cancelled++; continue; }
+    s.orders++; s.sales += o.total; s.discount += o.discount || 0;
+    const p = s.pay[o.pay] || (s.pay[o.pay] = pay()); p.n++; p.s += o.total; if (o.paid) p.paid += o.total; else s.unpaid += o.total;
+    if (s.mode[o.mode]) { s.mode[o.mode].n++; s.mode[o.mode].s += o.total; }
+    const h = s.hours[hourOf(o.at)]; h.n++; h.s += o.total;
+    if (o.table) s.tables[o.table] = (s.tables[o.table] || 0) + 1;
+    for (const l of o.lines || []) { const it = s.items[l.id] || (s.items[l.id] = { q: 0, r: 0 }); it.q += l.qty; it.r += l.t; }
+    const ph = normPhone(o.phone); if (ph && !s.phones.includes(ph)) s.phones.push(ph);
+  }
+  return s;
+}
+async function daySummary(day, today) {
+  if (day === today) return summarize(await listDay(day));
+  const st = orders();
+  const cached = await st.get(`summary/${day}`, { type: "json" });
+  if (cached) return cached;
+  const sm = summarize(await listDay(day));
+  if (day < today) await st.setJSON(`summary/${day}`, sm);
+  return sm;
+}
+const addDays = (day, n) => { const d = new Date(day + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 864e5);
+const EXP_CATS = ["Ingredients", "Packaging", "Rent", "Utilities", "Salaries", "Gas / LPG", "Equipment", "Marketing", "Other"];
+const expensesInRange = (list, from, to) => list.filter((e) => e.date >= from && e.date <= to);
 
 // ---------------- stock / inventory ----------------
 // Quantities are kept in a base unit: g, oz, ml or pcs. The kitchen page shows kg / L when it reads better.
@@ -264,6 +348,27 @@ export default async (req) => {
 
     if (parts[0] === "orders" && !parts[1] && method === "POST") return await createOrder(req);
 
+    if (parts[0] === "card" && method === "GET") {
+      const p = normPhone(url.searchParams.get("phone")); if (!p) return bad("phone");
+      const sets = await getSettings();
+      const d = (await shop().get("customers", { type: "json" })) || { map: {} };
+      const c = d.map[p];
+      return json({ rewards: sets.rewards, stamps: c ? c.stamps : 0, available: c ? c.rewards : 0, known: !!c });
+    }
+
+    if (parts[0] === "requests" && method === "POST") {
+      const b = await req.json().catch(() => ({}));
+      const table = str(b.table, 6).replace(/[^\w-]/g, ""), type = ["water", "utensils", "tissue", "bill", "staff"].includes(b.type) ? b.type : null;
+      if (!table || !type) return bad("bad_request");
+      const day = manilaDay(), now = Date.now();
+      await casJSON(shop(), `requests/${day}`, (d) => {
+        if (d.list.some((r) => !r.done && r.table === table && r.type === type && now - r.at < 60000)) return false;
+        d.list.push({ id: randomUUID().slice(0, 8), at: now, table, type, note: str(b.note, 80), done: false });
+        if (d.list.length > 400) d.list = d.list.slice(-400);
+      }, { list: [] });
+      return json({ ok: true }, 201);
+    }
+
     if (parts[0] === "orders" && parts[1] && !["admin"].includes(parts[1])) {
       const key = keyFor(parts[1]);
       if (!key) return bad("not_found", 404);
@@ -271,6 +376,16 @@ export default async (req) => {
       const o = await st.get(key, { type: "json" });
       if (!o) return bad("not_found", 404);
       if (!parts[2] && method === "GET") return json(publicView(o));
+      if (parts[2] === "feedback" && method === "POST") {
+        if (o.status !== "done" || o.rating) return bad("not_allowed");
+        const b = await req.json().catch(() => ({}));
+        const stars = parseInt(b.stars);
+        if (!(stars >= 1 && stars <= 5)) return bad("stars");
+        o.rating = { stars, comment: str(b.comment, 300), at: Date.now() };
+        await st.setJSON(key, o);
+        await casJSON(shop(), "feedback", (d) => { d.list.unshift({ at: o.rating.at, day: key.slice(0, 10), no: o.no, name: o.name, table: o.table, stars, comment: o.rating.comment }); d.list = d.list.slice(0, 1000); }, { list: [] });
+        return json(publicView(o));
+      }
       if (parts[2] === "payref" && method === "POST") {
         if (o.paid || o.pay === "counter") return bad("not_allowed");
         const b = await req.json().catch(() => ({}));
@@ -296,11 +411,10 @@ export default async (req) => {
       if (parts[1] === "orders" && !parts[2] && method === "GET") {
         const q = url.searchParams.get("day") || "";
         const day = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : manilaDay();
-        const st = orders();
-        const { blobs } = await st.list({ prefix: `${day}/` });
-        const list = (await Promise.all(blobs.map((x) => st.get(x.key, { type: "json" })))).filter(Boolean);
+        const list = await listDay(day);
         list.sort((a, b) => b.at - a.at);
-        return json({ day, orders: list });
+        const rq = await shop().get(`requests/${day}`, { type: "json" });
+        return json({ day, orders: list, requests: ((rq && rq.list) || []).filter((r) => !r.done) });
       }
 
       if (parts[1] === "orders" && parts[2] && method === "PATCH") {
@@ -314,15 +428,92 @@ export default async (req) => {
         if (typeof b.paid === "boolean") o.paid = b.paid;
         o.updated = Date.now();
         // Stock is used when the kitchen starts the order, and put back if a started order is cancelled.
-        let stockMove = 0;
-        if (["prep", "ready", "done"].includes(o.status) && !o.deducted) { o.deducted = true; stockMove = 1; }
-        else if (o.status === "cancelled" && o.deducted) { o.deducted = false; stockMove = -1; }
+        const sets = await getSettings();
+        let stockMove = 0, rewardBack = false;
+        if (["prep", "ready", "done"].includes(o.status) && !o.deducted) {
+          o.deducted = true; stockMove = 1;
+          o.stamped = !!(sets.rewards.on && normPhone(o.phone) && (o.subtotal ?? o.total) >= sets.rewards.minSpend);
+        } else if (o.status === "cancelled" && o.deducted) { o.deducted = false; stockMove = -1; }
+        if (o.status === "cancelled" && o.discount && !o.rewardBack) { o.rewardBack = true; rewardBack = true; }
         await st.setJSON(key, o);
-        if (stockMove) { try { await applyUsage(req, o, stockMove, stockMove > 0 ? `Order #${o.no}` : `Cancelled #${o.no}`); } catch (e) { console.error("stock", e); } }
+        if (stockMove) {
+          try { await applyUsage(req, o, stockMove, stockMove > 0 ? `Order #${o.no}` : `Cancelled #${o.no}`); } catch (e) { console.error("stock", e); }
+          try { await customerApply(o, stockMove, sets.rewards); } catch (e) { console.error("customer", e); }
+          if (stockMove < 0) o.stamped = false;
+        }
+        if (rewardBack) { try { await giveRewardBack(o); } catch (e) { console.error("reward", e); } }
+        if (key.slice(0, 10) !== manilaDay()) await st.delete(`summary/${key.slice(0, 10)}`);
+        if (stockMove < 0) await st.setJSON(key, o);
         return json(o);
       }
 
 
+
+      if (parts[1] === "requests" && parts[2] && method === "PATCH") {
+        const day = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("day") || "") ? url.searchParams.get("day") : manilaDay();
+        await casJSON(shop(), `requests/${day}`, (d) => { const r = d.list.find((x) => x.id === parts[2]); if (!r) return false; r.done = true; }, { list: [] });
+        return json({ ok: true });
+      }
+
+      if (parts[1] === "sales" && method === "GET") {
+        const today = manilaDay();
+        let from = url.searchParams.get("from") || today, to = url.searchParams.get("to") || today;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return bad("dates");
+        if (to > today) to = today;
+        if (from > to) [from, to] = [to, from];
+        const span = daysBetween(from, to) + 1;
+        if (span > 93) return bad("range_too_long");
+        const days = Array.from({ length: span }, (_, i) => addDays(from, i));
+        const pFrom = addDays(from, -span), pTo = addDays(from, -1);
+        const pDays = Array.from({ length: span }, (_, i) => addDays(pFrom, i));
+        const [cur, prev] = await Promise.all([Promise.all(days.map((d) => daySummary(d, today))), Promise.all(pDays.map((d) => daySummary(d, today)))]);
+        const ex = ((await shop().get("expenses", { type: "json" })) || { list: [] }).list;
+        const fb = ((await shop().get("feedback", { type: "json" })) || { list: [] }).list.filter((f) => f.day >= from && f.day <= to);
+        const cus = ((await shop().get("customers", { type: "json" })) || { map: {} }).map;
+        const fromT = new Date(from + "T00:00:00+08:00").getTime(), toT = new Date(to + "T23:59:59+08:00").getTime();
+        const newCustomers = Object.values(cus).filter((c) => c.first >= fromT && c.first <= toT).length;
+        const sumEx = (list) => list.reduce((a, e) => a + e.amt, 0);
+        const exCur = expensesInRange(ex, from, to), exByCat = {};
+        exCur.forEach((e) => (exByCat[e.cat] = (exByCat[e.cat] || 0) + e.amt));
+        const tot = (arr) => arr.reduce((a, s) => ({ orders: a.orders + s.orders, sales: a.sales + s.sales, cancelled: a.cancelled + s.cancelled }), { orders: 0, sales: 0, cancelled: 0 });
+        return json({ from, to, days: days.map((d, i) => ({ day: d, ...cur[i] })), prev: { from: pFrom, to: pTo, ...tot(prev), expenses: sumEx(expensesInRange(ex, pFrom, pTo)) }, expenses: { total: sumEx(exCur), byCat: exByCat }, feedback: { count: fb.length, avg: fb.length ? fb.reduce((a, f) => a + f.stars, 0) / fb.length : 0, recent: fb.slice(0, 20) }, newCustomers });
+      }
+
+      if (parts[1] === "customers" && method === "GET") {
+        const d = (await shop().get("customers", { type: "json" })) || { map: {} };
+        return json({ customers: Object.values(d.map), rewards: (await getSettings()).rewards });
+      }
+
+      if (parts[1] === "feedback" && method === "GET") {
+        const d = (await shop().get("feedback", { type: "json" })) || { list: [] };
+        return json({ list: d.list.slice(0, 200) });
+      }
+
+      if (parts[1] === "expenses") {
+        const st = shop();
+        if (!parts[2] && method === "GET") return json({ list: ((await st.get("expenses", { type: "json" })) || { list: [] }).list, cats: EXP_CATS });
+        if (!parts[2] && method === "POST") {
+          const b = await req.json().catch(() => ({}));
+          const amt = Math.round(Number(b.amt) * 100) / 100;
+          if (!(amt > 0 && amt < 1e8)) return bad("amount");
+          const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : manilaDay();
+          const e = { id: str(b.id, 12) || randomUUID().slice(0, 8), date, cat: EXP_CATS.includes(b.cat) ? b.cat : "Other", desc: str(b.desc, 80) || "Expense", amt, status: b.status === "unpaid" ? "unpaid" : "paid", due: /^\d{4}-\d{2}-\d{2}$/.test(b.due || "") ? b.due : "", repeat: !!b.repeat, paidAt: b.status === "unpaid" ? 0 : Date.now() };
+          const r = await casJSON(st, "expenses", (d) => { const i = d.list.findIndex((x) => x.id === e.id); if (i >= 0) d.list[i] = { ...d.list[i], ...e }; else d.list.unshift(e); if (d.list.length > 5000) d.list.length = 5000; }, { list: [] });
+          return json({ list: r.data.list });
+        }
+        if (parts[2] && parts[3] === "pay" && method === "POST") {
+          const r = await casJSON(st, "expenses", (d) => {
+            const e = d.list.find((x) => x.id === parts[2]); if (!e || e.status === "paid") return false;
+            e.status = "paid"; e.paidAt = Date.now();
+            if (e.repeat) { const nd = (x) => { const t = new Date(x + "T00:00:00Z"); t.setUTCMonth(t.getUTCMonth() + 1); return t.toISOString().slice(0, 10); }; d.list.unshift({ ...e, id: randomUUID().slice(0, 8), date: nd(e.date), due: e.due ? nd(e.due) : "", status: "unpaid", paidAt: 0 }); e.repeat = false; }
+          }, { list: [] });
+          return json({ list: r.data.list });
+        }
+        if (parts[2] && method === "DELETE") {
+          const r = await casJSON(st, "expenses", (d) => { d.list = d.list.filter((x) => x.id !== parts[2]); }, { list: [] });
+          return json({ list: r.data.list });
+        }
+      }
       // ----- stock -----
       if (parts[1] === "stock" && !parts[2] && method === "GET") {
         const cur = await getInventory(req);
@@ -347,6 +538,11 @@ export default async (req) => {
         if (!found) return bad("not_found", 404);
         const reason = { add: "Restock", set: "Count", remove: "Waste / used" }[modeA] + (str(b.note, 60) ? ` · ${str(b.note, 60)}` : "");
         await addLog([{ at: Date.now(), ing: b.id, delta, reason }]);
+        const cost = Number(b.cost);
+        if (modeA === "add" && Number.isFinite(cost) && cost > 0) {
+          const it = inv.items.find((x) => x.id === b.id);
+          await casJSON(shop(), "expenses", (d) => { d.list.unshift({ id: randomUUID().slice(0, 8), date: manilaDay(), cat: it && it.group === "Packaging" ? "Packaging" : "Ingredients", desc: `Restock: ${it ? it.name : b.id}`, amt: Math.round(cost * 100) / 100, status: "paid", paidAt: Date.now() }); }, { list: [] });
+        }
         return json({ inv });
       }
       if (parts[1] === "stock" && parts[2] === "item" && method === "PUT") {
@@ -386,6 +582,12 @@ export default async (req) => {
         const menu = await getMenu(req);
         const s = await getSettings();
         if (typeof b.accepting === "boolean") s.accepting = b.accepting;
+        if (typeof b.promo === "string") s.promo = str(b.promo, 140);
+        if (b.wait !== undefined) s.wait = Math.max(0, Math.min(180, parseInt(b.wait) || 0));
+        if (b.rewards && typeof b.rewards === "object") {
+          const r = b.rewards, n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : d; };
+          s.rewards = { on: r.on !== false, needed: n(r.needed, 2, 50, 10), minSpend: n(r.minSpend, 0, 10000, 150), value: n(r.value, 0, 5000, 175) };
+        }
         if (b.soldOut && typeof b.soldOut === "object") {
           s.soldOut = {};
           for (const k of Object.keys(b.soldOut)) if (b.soldOut[k] && menu.items.some((i) => i.id === k)) s.soldOut[k] = true;

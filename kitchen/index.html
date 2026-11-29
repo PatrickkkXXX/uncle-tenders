@@ -305,6 +305,51 @@ summary{cursor:pointer}
 .daypick{display:inline-flex;align-items:center;gap:8px;font-weight:700}
 .daypick input{width:auto;min-height:44px;padding:8px 10px}
 .err-banner{background:#2a1700;color:#ffe9b0;padding:12px 16px;border-radius:12px;margin-bottom:14px;font-weight:700}
+.tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none}
+.reqbar{display:grid;gap:8px;margin-bottom:14px}
+.req{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#1f1210;color:#fff;border-radius:14px;padding:10px 14px;font-weight:700;animation:flash 1s ease-in-out 2}
+.req .btn{min-height:40px;font-size:14px;padding:0 14px}
+.rng{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.rng input{width:auto;min-height:40px;padding:6px 10px}
+.kpi small{display:block}
+.kpi .chg{font-size:13px;font-weight:800;margin-top:2px}
+.kpi .chg.up{color:var(--ok)}.kpi .chg.down{color:var(--red)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-bottom:16px}
+.grid2 .panel{margin:0}
+.dbars{display:flex;align-items:flex-end;gap:3px;height:180px;border-bottom:1px solid var(--line);padding-top:18px}
+.dbars div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;position:relative}
+.dbars i{display:block;width:100%;max-width:38px;background:var(--red);border-radius:5px 5px 0 0;min-height:2px}
+.dbars div.hi i{background:var(--gold)}
+.dbars b{position:absolute;top:0;font-size:11px;white-space:nowrap;color:var(--mute);font-weight:700}
+.dlabels{display:flex;gap:3px;font-size:11px;color:var(--mute);margin-top:4px}
+.dlabels span{flex:1;min-width:0;text-align:center;overflow:hidden;white-space:nowrap}
+.dt{width:100%;border-collapse:collapse;font-size:14px;color:var(--ink)}
+.dt th,.dt td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+.dt th{color:var(--mute);font-weight:700;font-size:13px}
+.dt td.n,.dt th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=date],input[type=month],input[type=search],input[type=number]{border:1px solid var(--line);border-radius:12px;background:var(--surf);padding:10px 12px;font-size:16px;min-height:44px}
+.formgrid input,.formgrid select{width:100%}
+.scroll{overflow-x:auto}
+.seg2{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.cstamps{display:inline-flex;gap:2px}
+.cstamps i{width:9px;height:9px;border-radius:50%;background:var(--line);display:inline-block}
+.cstamps i.on{background:var(--red)}
+.tagc{font-size:12px;font-weight:800;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.tagc.reg{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.tagc.new{background:#e3ecff;color:#1d4fb8}.tagc.lap{background:#ffe1dc;color:#a3170f}.tagc.rw{background:#fff1c9;color:#7a4b00}
+.bill{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.bill .due{font-size:13px;color:var(--mute)}
+.bill .due.over{color:var(--red);font-weight:800}.bill .due.soon{color:#a86a00;font-weight:800}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end}
+.formgrid .f{margin:0}
+.rv{border-top:1px solid var(--line);padding:10px 0;font-size:14px}
+.rv .st{color:#e0a325;letter-spacing:1px}
+.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;align-items:start}
+.setgrid .panel{margin:0}
+@media(max-width:480px){.top .logo{font-size:15px}.top .logo span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58vw}}
+@media print{.top,.tabs,.rng,.noprint{display:none!important}body{background:#fff}}
 </style>
 </head>
 <body class="own">
@@ -321,30 +366,53 @@ summary{cursor:pointer}
   </form>
 </div>
 
-<nav class="tabs" id="tabs" hidden role="tablist"><button role="tab" data-tab="orders" aria-selected="true">Orders</button><button role="tab" data-tab="stock" aria-selected="false">Stock <span class="badge" id="lowBadge" hidden></span></button></nav>
-<div class="ownwrap" id="dash" hidden>
-  <div id="banner"></div><div id="lowAlert"></div>
+<nav class="tabs" id="tabs" hidden role="tablist">
+  <button role="tab" data-tab="orders" aria-selected="true">Orders <span class="badge" id="reqBadge" hidden></span></button>
+  <button role="tab" data-tab="sales" aria-selected="false">Sales</button>
+  <button role="tab" data-tab="customers" aria-selected="false">Customers</button>
+  <button role="tab" data-tab="expenses" aria-selected="false">Expenses <span class="badge" id="billBadge" hidden></span></button>
+  <button role="tab" data-tab="stock" aria-selected="false">Stock <span class="badge" id="lowBadge" hidden></span></button>
+  <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+</nav>
+
+<!-- ORDERS -->
+<div class="ownwrap" id="dash" data-view="orders" hidden>
+  <div id="banner"></div><div class="reqbar" id="reqbar"></div><div id="lowAlert"></div>
   <div class="ohead">
     <div><h1 id="dayTitle">Today's orders</h1><div class="backend" id="sync">Connecting…</div></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <label class="daypick" for="day">Day <input type="date" id="day"></label>
-      <label class="toggle"><input type="checkbox" id="accepting"> Taking online orders</label>
       <label class="toggle"><input type="checkbox" id="sound"> Sound on new order</label>
     </div>
   </div>
   <div class="stats" id="stats"></div>
-  <div class="olay">
-    <div class="rail" id="rail"></div>
-    <aside>
-      <div class="panel"><h3>Best sellers</h3><div id="best"></div></div>
-      <div class="panel"><h3>Table QR codes</h3><p class="backend" style="margin:-4px 0 10px">Each code opens the menu with the table number filled in.</p><div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f" style="margin:0;flex:1 1 110px"><label for="nTables">Tables</label><input id="nTables" type="text" inputmode="numeric" value="10"></div><button class="btn sm" id="mkQR">Make QR codes</button></div></div>
-      <div class="panel"><h3>Menu and photos</h3><p class="backend" style="margin:-4px 0 6px">Mark items sold out, or upload a real photo to replace the preview.</p><div id="mlist"></div></div>
-    </aside>
-  </div>
-  <section class="panel" id="qrsec" hidden style="margin-top:18px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><h3 style="margin:0">QR codes for your tables</h3><span class="backend" id="qrlink"></span></div><div class="qrgrid" id="qrgrid"></div><p class="backend" style="margin-top:12px">Print this page or screenshot each code, then put one on each table.</p></section>
+  <div class="rail" id="rail"></div>
 </div>
 
-<div class="ownwrap" id="stockView" hidden>
+<!-- SALES -->
+<div class="ownwrap" id="salesView" data-view="sales" hidden>
+  <div class="ohead"><div><h1>Sales</h1><div class="backend" id="salesSub"></div></div><div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="csvBtn">Download CSV</button><button class="btn ghost" id="printBtn">Print</button></div></div>
+  <div class="rng" id="rng">
+    <button class="chip" data-r="today" aria-pressed="true">Today</button><button class="chip" data-r="yesterday" aria-pressed="false">Yesterday</button><button class="chip" data-r="7" aria-pressed="false">Last 7 days</button><button class="chip" data-r="30" aria-pressed="false">Last 30 days</button><button class="chip" data-r="month" aria-pressed="false">This month</button><button class="chip" data-r="lastmonth" aria-pressed="false">Last month</button>
+    <span style="display:inline-flex;gap:6px;align-items:center"><input type="date" id="sFrom" aria-label="From"> to <input type="date" id="sTo" aria-label="To"><button class="btn sm" id="sGo">Show</button></span>
+  </div>
+  <div id="salesBody"><p class="backend">Loading…</p></div>
+</div>
+
+<!-- CUSTOMERS -->
+<div class="ownwrap" id="custView" data-view="customers" hidden>
+  <div class="ohead"><div><h1>Customers</h1><div class="backend">Customers who ordered with a mobile number. Updated when the kitchen starts their order.</div></div></div>
+  <div id="custBody"><p class="backend">Loading…</p></div>
+</div>
+
+<!-- EXPENSES -->
+<div class="ownwrap" id="expView" data-view="expenses" hidden>
+  <div class="ohead"><div><h1>Expenses</h1><div class="backend">Costs and bills. Restocks with a cost are added here automatically.</div></div></div>
+  <div id="expBody"><p class="backend">Loading…</p></div>
+</div>
+
+<!-- STOCK -->
+<div class="ownwrap" id="stockView" data-view="stock" hidden>
   <div class="ohead">
     <div><h1>Stock</h1><div class="backend">Used up automatically when you tap Start preparing, and put back if a started order is cancelled.</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="refreshStock">Refresh</button><button class="btn" id="addItem">Add stock item</button></div>
@@ -356,11 +424,41 @@ summary{cursor:pointer}
   <details class="panel" id="usagePanel"><summary><h3 style="display:inline">How much each order uses</h3></summary><div id="usageBody" style="margin-top:12px"></div></details>
   <div class="panel"><h3>Recent stock changes</h3><div id="stockLog"></div></div>
 </div>
+
+<!-- SETTINGS -->
+<div class="ownwrap" id="setView" data-view="settings" hidden>
+  <div class="ohead"><div><h1>Settings</h1><div class="backend">What customers see on the menu.</div></div></div>
+  <div class="setgrid">
+    <div class="panel"><h3>Ordering</h3>
+      <label class="toggle" style="margin-bottom:12px"><input type="checkbox" id="accepting"> Taking online orders</label>
+      <div class="f"><label for="waitIn">Usual wait time shown to customers (minutes, 0 to hide)</label><input id="waitIn" type="text" inputmode="numeric" placeholder="15"></div>
+      <div class="f"><label for="promoIn">Promo banner on the menu (leave empty to hide)</label><input id="promoIn" type="text" maxlength="140" placeholder="Free Coke for every Barkada Box today!"></div>
+      <button class="btn" id="saveOrdering">Save</button>
+    </div>
+    <div class="panel"><h3>Stamp card</h3>
+      <label class="toggle" style="margin-bottom:12px"><input type="checkbox" id="rwOn"> Stamp card is on</label>
+      <div class="formgrid">
+        <div class="f"><label for="rwNeed">Stamps for a reward</label><input id="rwNeed" type="text" inputmode="numeric"></div>
+        <div class="f"><label for="rwMin">Min. order for a stamp (₱)</label><input id="rwMin" type="text" inputmode="numeric"></div>
+        <div class="f"><label for="rwVal">Reward value (₱ off)</label><input id="rwVal" type="text" inputmode="numeric"></div>
+      </div>
+      <p class="backend">Customers enter their mobile number at checkout. When a reward is used, the kitchen card shows the number so staff can check it.</p>
+      <button class="btn" id="saveRewards">Save</button>
+    </div>
+    <div class="panel"><h3>Table QR codes</h3><p class="backend" style="margin:-4px 0 10px">Each code opens the menu with the table number filled in, and the Call staff button.</p><div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f" style="margin:0;flex:1 1 110px"><label for="nTables">Tables</label><input id="nTables" type="text" inputmode="numeric" value="10"></div><button class="btn sm" id="mkQR">Make QR codes</button></div></div>
+    <div class="panel"><h3>Menu and photos</h3><p class="backend" style="margin:-4px 0 6px">Mark items sold out, or upload a real photo to replace the preview.</p><div id="mlist"></div></div>
+  </div>
+  <section class="panel" id="qrsec" hidden style="margin-top:18px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><h3 style="margin:0">QR codes for your tables</h3><span class="backend" id="qrlink"></span></div><div class="qrgrid" id="qrgrid"></div><p class="backend" style="margin-top:12px">Print this page or screenshot each code, then put one on each table.</p></section>
+</div>
+
 <div class="modal" id="smodal" hidden><div class="mbox" role="dialog" aria-modal="true" id="smbox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="/common.js"></script>
 <script src="/qr.js"></script>
 <script src="/kitchen/kitchen.js"></script>
 <script src="/kitchen/stock.js"></script>
+<script src="/kitchen/sales.js"></script>
+<script src="/kitchen/customers.js"></script>
+<script src="/kitchen/expenses.js"></script>
 </body>
 </html>

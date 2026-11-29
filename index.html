@@ -214,6 +214,25 @@ textarea{min-height:64px;resize:vertical}
 .qrc .q svg{width:150px;height:150px}
 .qrc strong{font-family:"Archivo Black",sans-serif;font-size:22px;font-weight:400;display:block}
 .qrc small{font-weight:700;color:#6d5a55}
+.promo{background:#1f1210;color:#ffe9b0;text-align:center;padding:10px 16px;font-weight:700}
+.stampgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:14px 0}
+.stamp{aspect-ratio:1;border-radius:50%;border:3px dashed var(--line);display:grid;place-items:center;font-weight:800;color:var(--mute)}
+.stamp.on{border:0;background:var(--red);color:#fff;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2)}
+.stamp.on svg{width:70%;height:70%}
+.cardbox{background:linear-gradient(135deg,var(--redband),#8e1410);color:#fff;border-radius:18px;padding:18px}
+.cardbox h3{font-size:24px}
+.cardbox .stamp{border-color:rgba(255,255,255,.4);color:rgba(255,255,255,.7)}
+.cardbox .stamp.on{background:var(--gold);color:#2a1700}
+.reward{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:12px;background:var(--goldsoft);border:2px solid var(--gold);margin-top:8px;font-weight:700}
+.reward input{width:20px;height:20px;accent-color:var(--red);margin-top:2px}
+.callbtn{position:fixed;left:12px;bottom:12px;z-index:24;height:52px;padding:0 18px;border-radius:16px;border:0;background:#1f1210;color:#fff;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.bar.show~.callbtn,.callbtn.up{bottom:80px}
+.reqs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.reqs button{min-height:72px;border-radius:14px;border:1px solid var(--line);background:var(--surf);font-weight:800;font-size:16px}
+.stars{display:flex;gap:6px;justify-content:center;margin:8px 0}
+.stars button{width:48px;height:48px;border:0;background:none;font-size:34px;line-height:1;color:var(--line);padding:0}
+.stars button.on{color:var(--gold)}
+.rate{background:var(--surf);border-radius:14px;padding:14px;margin-top:14px;text-align:center}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
 .toast.on{opacity:1}
 .tbl{background:#fff;color:#a3170f}
@@ -260,8 +279,8 @@ html{scroll-padding-top:176px}
       <button data-mode="dine" aria-pressed="true">Dine-in</button>
       <button data-mode="takeout" aria-pressed="false">Take-out</button>
     </div>
-    <div class="hcta"><a class="btn white" href="#value">See the menu</a><button class="btn gold" id="myOrder" hidden>Track my order</button><button class="btn gold" id="again" hidden>Order your last one again</button></div>
-    <div class="hmeta"><span id="hours"></span><a id="fbLink" href="https://www.facebook.com/uncletenders">facebook.com/uncletenders</a><span id="tablePill"></span></div>
+    <div class="hcta"><a class="btn white" href="#value">See the menu</a><button class="btn gold" id="myCard">My stamp card</button><button class="btn gold" id="myOrder" hidden>Track my order</button><button class="btn gold" id="again" hidden>Order your last one again</button></div>
+    <div class="hmeta"><span id="hours"></span><span id="waitTxt" hidden></span><a id="fbLink" href="https://www.facebook.com/uncletenders">facebook.com/uncletenders</a><span id="tablePill"></span></div>
   </div>
   <div class="collage" aria-hidden="true">
     <figure class="ph p3"><img src="/img/C1.jpg" alt=""><figcaption>C1 Flock Box <b>₱215</b></figcaption></figure>
@@ -271,6 +290,7 @@ html{scroll-padding-top:176px}
   </div>
 </div></section>
 <div class="ticker" aria-hidden="true"><div id="tick"></div></div>
+<div class="promo" id="promo" hidden></div>
 <div class="closedbar" id="closedbar" hidden>We're not taking online orders right now. Please order at the counter.</div>
 
 <section class="plan" aria-labelledby="planH"><div class="wrap">
@@ -304,7 +324,20 @@ html{scroll-padding-top:176px}
 </div></footer>
 
 <div class="bar" id="bar"><button id="barBtn"><span id="barL">View order</span><span id="barR">₱0</span></button></div>
+<button class="callbtn" id="callBtn" hidden>Call staff</button>
 <div class="toast" id="toast" role="status"></div>
+
+<div class="modal" id="cardM" role="dialog" aria-modal="true" aria-labelledby="cardT" hidden><div class="dlg">
+  <div class="dh"><h2 id="cardT">My stamp card</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="db" id="cardBody"></div>
+</div></div>
+
+<div class="modal" id="callM" role="dialog" aria-modal="true" aria-labelledby="callT" hidden><div class="dlg">
+  <div class="dh"><h2 id="callT">What do you need?</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="db"><p class="backend" id="callTable" style="margin-top:0;color:var(--mute)"></p>
+    <div class="reqs"><button data-req="water">Water</button><button data-req="utensils">Utensils</button><button data-req="tissue">Tissue</button><button data-req="bill">The bill</button><button data-req="staff" style="grid-column:1/-1">Call a staff member</button></div>
+  </div>
+</div></div>
 
 <div class="modal" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sTitle" hidden><div class="dlg">
   <div class="dh"><h2 id="sTitle">Item</h2><button class="x" data-close aria-label="Close">×</button></div>

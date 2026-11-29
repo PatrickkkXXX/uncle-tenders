@@ -25,8 +25,8 @@ $("#gateForm").onsubmit = async (e) => {
 $("#lock").onclick = () => { ss.set(""); PASS = ""; clearTimeout(timer); location.reload(); };
 
 async function start() {
-  $("#gate").hidden = true; $("#dash").hidden = false; $("#lock").hidden = false; $("#tabs").hidden = false;
-  window.KITCHEN = { pass: PASS, toast }; document.dispatchEvent(new Event("kitchen-ready"));
+  $("#gate").hidden = true; $("#lock").hidden = false; $("#tabs").hidden = false; showTab(location.hash.replace("#", "") || "orders");
+  window.KITCHEN = { pass: PASS, toast, showTab, call: (path, o = {}) => api(path, { ...o, pass: PASS }) }; document.dispatchEvent(new Event("kitchen-ready"));
   $("#day").value = DAY; $("#day").max = dayKey(Date.now());
   await loadState(); loop();
   setInterval(loadState, 60000);
@@ -40,6 +40,30 @@ let lastOk = 0, inflight = false;
 function loop() { clearTimeout(timer); loadOrders().finally(() => { timer = setTimeout(loop, document.hidden ? 10000 : 3000); }); }
 if (PASS) { const r = await login(PASS); if (r === "ok") start(); else { ss.set(""); PASS = ""; } }
 
+/* tabs */
+const TABS = ["orders", "sales", "customers", "expenses", "stock", "settings"];
+function showTab(t) {
+  if (!TABS.includes(t)) t = "orders";
+  document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
+  document.querySelectorAll("[data-view]").forEach((v) => (v.hidden = v.dataset.view !== t));
+  if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
+  document.dispatchEvent(new Event("tab-" + t));
+}
+document.querySelectorAll("#tabs [data-tab]").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+
+/* table requests (water, bill …) */
+const REQ_L = { water: "Water", utensils: "Utensils", tissue: "Tissue", bill: "The bill", staff: "Call staff" };
+let reqSeen = null;
+function renderReqs(list) {
+  list = (list || []).filter((r) => !r.done).sort((a, b) => a.at - b.at);
+  const ids = new Set(list.map((r) => r.id));
+  if (reqSeen && list.some((r) => !reqSeen.has(r.id))) { const r = list.find((x) => !reqSeen.has(x.id)); toast(`Table ${r.table}: ${REQ_L[r.type] || r.type}`); beep(); }
+  reqSeen = ids;
+  const b = $("#reqBadge"); b.hidden = !list.length; b.textContent = list.length;
+  $("#reqbar").innerHTML = list.map((r) => `<div class="req"><span>Table ${esc(r.table)} · ${esc(REQ_L[r.type] || r.type)}${r.note ? " · " + esc(r.note) : ""} <span style="opacity:.7;font-weight:600">· ${ago(r.at)}</span></span><button class="btn gold" data-reqdone="${esc(r.id)}">Done</button></div>`).join("");
+}
+$("#reqbar").addEventListener("click", async (e) => { const b = e.target.closest("[data-reqdone]"); if (!b) return; b.disabled = true; try { await api(`admin/requests/${encodeURIComponent(b.dataset.reqdone)}?day=${DAY}`, { method: "PATCH", pass: PASS, body: { done: true } }); b.closest(".req").remove(); loadOrders(); } catch (err) { b.disabled = false; toast("Could not save"); } });
+
 async function loadState() { try { SET = await api("state"); renderSide(); } catch (e) {} }
 async function loadOrders() {
   if (inflight) return; inflight = true;
@@ -49,6 +73,7 @@ async function loadOrders() {
     const isToday = DAY === dayKey(Date.now());
     if (seen && isToday) { const fresh = list.filter((o) => !seen.has(o.id)); if (fresh.length) { toast(`New order #${fresh[0].no}${fresh[0].table ? " · table " + fresh[0].table : ""}`); beep(); } }
     const prev = seen; seen = new Set(list.map((o) => o.id)); ORD = list;
+    if (DAY === dayKey(Date.now())) renderReqs(r.requests); else renderReqs([]);
     lastOk = Date.now(); $("#sync").textContent = "Live · checked just now"; $("#banner").innerHTML = "";
     render(prev);
   } catch (e) {
@@ -59,6 +84,8 @@ async function loadOrders() {
 function beep() { if (!audio || !$("#sound").checked) return; try { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(0.25, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.7); o.start(); o.stop(audio.currentTime + 0.7); } catch (e) {} }
 $("#sound").onchange = (e) => { if (e.target.checked && !audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); beep(); } catch (err) {} } };
 $("#day").onchange = (e) => { DAY = e.target.value || dayKey(Date.now()); seen = null; $("#dayTitle").textContent = DAY === dayKey(Date.now()) ? "Today's orders" : `Orders for ${DAY}`; loadOrders(); };
+$("#saveOrdering").onclick = async () => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { wait: $("#waitIn").value, promo: $("#promoIn").value } }); renderSide(); toast("Saved. Customers see it on their next refresh"); } catch (e) { toast("Could not save"); } };
+$("#saveRewards").onclick = async () => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { rewards: { on: $("#rwOn").checked, needed: $("#rwNeed").value, minSpend: $("#rwMin").value, value: $("#rwVal").value } } }); renderSide(); toast("Stamp card saved"); } catch (e) { toast("Could not save"); } };
 $("#accepting").onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { accepting: e.target.checked } }); toast(e.target.checked ? "Taking online orders" : "Online orders paused"); } catch (err) { toast("Could not save"); e.target.checked = !e.target.checked; } };
 
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h " + (m % 60) + " min ago"; };
@@ -70,9 +97,7 @@ function render(prev) {
     if (k !== "done") list.sort((a, b) => a.at - b.at);
     return `<div class="col"><h3>${l}<span>${list.length}</span></h3>${list.map((o) => ocard(o, prev && !prev.has(o.id))).join("") || `<p class="backend" style="padding:0 4px">${k === "new" ? "New orders show up here." : "Nothing here."}</p>`}</div>`;
   }).join("");
-  const cnt = {}; live.forEach((o) => (o.lines || []).forEach((l) => (cnt[l.id] = (cnt[l.id] || 0) + (l.qty || 0))));
-  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 6), mx = (top[0] && top[0][1]) || 1;
-  $("#best").innerHTML = top.length ? top.map(([id, q]) => `<div class="brow"><span>${esc((byId[id] && byId[id].n) || id)}</span><div><div class="b" style="width:${Math.max(6, (q / mx) * 100)}%"></div></div><span class="num">${q}</span></div>`).join("") : '<p class="backend">No orders yet.</p>';
+
 }
 function ocard(o, isNew) {
   const nx = { new: ["prep", "Start preparing"], prep: ["ready", "Mark ready"], ready: ["done", o.mode === "dine" ? "Served" : "Picked up"] }[o.status];
@@ -83,6 +108,8 @@ function ocard(o, isNew) {
   <div><strong>${esc(o.name)}</strong>${tel ? ` · <a href="tel:${esc(tel)}">${esc(o.phone)}</a>` : ""}</div>
   <ul>${(o.lines || []).map((l) => `<li><strong>${esc(l.qty)}× ${esc(l.n)}</strong>${(l.o || []).length ? `<small>${l.o.map(esc).join("<br>")}</small>` : ""}</li>`).join("")}</ul>
   ${o.note ? `<div class="m">Note: ${esc(o.note)}</div>` : ""}
+  ${o.discount ? `<div class="refbox">Stamp card reward −${peso(o.discount)}. Ask to see the number ${esc(o.phone)} before serving.</div>` : ""}
+  ${o.rating ? `<div class="m">Rated ${"★".repeat(o.rating.stars)}${"☆".repeat(5 - o.rating.stars)}${o.rating.comment ? ` · “${esc(o.rating.comment)}”` : ""}</div>` : ""}
   <div>${esc(o.payL)} · <span class="${o.paid ? "paid" : "unpaid"}">${o.paid ? "Paid" : o.payRef ? "Check payment" : "Not paid"}</span>${o.status === "cancelled" ? " · Cancelled" : ""}</div>
   ${o.payRef && !o.paid ? `<div class="refbox">Ref no. <strong>${esc(o.payRef)}</strong>. Match it in your ${esc(o.payL)} app, then mark paid.</div>` : ""}
   <div class="acts">${nx ? `<button class="btn" data-st="${nx[0]}" data-o="${esc(o.id)}">${nx[1]}</button>` : ""}<button class="btn ghost" data-paid="${esc(o.id)}" style="background:#fff;color:#231511">${o.paid ? "Mark unpaid" : "Mark paid"}</button>${o.status === "new" ? `<button class="btn ghost" data-st="cancelled" data-o="${esc(o.id)}" style="background:#fff;color:#a3170f">Cancel</button>` : ""}</div></div>`;
@@ -102,6 +129,10 @@ $("#rail").addEventListener("click", async (e) => {
 
 function renderSide() {
   $("#accepting").checked = SET.accepting !== false;
+  if (document.activeElement !== $("#waitIn")) $("#waitIn").value = SET.wait || "";
+  if (document.activeElement !== $("#promoIn")) $("#promoIn").value = SET.promo || "";
+  const rw = SET.rewards || {}; $("#rwOn").checked = rw.on !== false;
+  for (const [id, k] of [["#rwNeed", "needed"], ["#rwMin", "minSpend"], ["#rwVal", "value"]]) if (document.activeElement !== $(id)) $(id).value = rw[k] ?? "";
   $("#mlist").innerHTML = M.map((m) => `<div class="mrow"><div class="th">${pic(m, SET.photos)}</div><div><strong>${esc(/^[RCB]\d$/.test(m.id) ? m.id + " " : "")}${esc(m.n)}</strong><br><label class="up">Upload photo<input type="file" accept="image/*" data-photo="${m.id}"></label>${SET.photos && SET.photos[m.id] ? ` · <button class="linkb" data-unphoto="${m.id}" style="font-size:13px">Remove</button>` : ""}</div><label class="sw"><input type="checkbox" data-sold="${m.id}" ${SET.soldOut[m.id] ? "checked" : ""}> Sold out</label></div>`).join("");
 }
 $("#mlist").addEventListener("change", async (e) => {
