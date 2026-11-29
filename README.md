@@ -17,7 +17,9 @@ Staff see orders live on a separate kitchen page that needs a passcode.
 Orders, settings and uploaded photos are stored in Netlify Blobs (built into Netlify, nothing else to sign up for).
 
 ## Changing the menu
-Everything about the menu is in `menu.json`: prices, item names, flavors, dips, opening hours (minutes after midnight, so 600 = 10:00 AM and 1320 = 10:00 PM) and the GCash/Maya numbers. Prices are checked on the server from this same file, so customers can't change them.
+Use the **Menu** tab on the kitchen page (prices, items, flavors, dips, categories, hours, GCash/Maya numbers). Once you save there, the saved menu is used and `menu.json` is only the starting point.
+
+Originally everything was in `menu.json`: prices, item names, flavors, dips, opening hours (minutes after midnight, so 600 = 10:00 AM and 1320 = 10:00 PM) and the GCash/Maya numbers. Prices are checked on the server from this same file, so customers can't change them.
 
 ## Updating the site
 1. Change files in this folder (or let Claude save them here).

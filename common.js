@@ -55,8 +55,10 @@
 
   const UT = { esc, peso, draw, pic, api, mnl, fmt, dayKey, clock, menu: null, byId: {} };
   UT.load = async () => {
-    const r = await fetch("/menu.json", { cache: "no-cache" });
-    UT.menu = await r.json();
+    let menu = null;
+    try { const r = await fetch("/api/menu", { cache: "no-store" }); if (r.ok) menu = await r.json(); } catch (e) {}
+    if (!menu || !menu.items) { const r = await fetch("/menu.json", { cache: "no-cache" }); menu = await r.json(); }
+    UT.menu = menu;
     UT.byId = Object.fromEntries(UT.menu.items.map((m) => [m.id, m]));
     UT.dipColor = { Chocolate: "#4a2614", Caramel: "#c9781f" };
     UT.menu.dips.forEach(([n, c]) => (UT.dipColor[n] = c));

@@ -233,6 +233,10 @@ textarea{min-height:64px;resize:vertical}
 .stars button{width:48px;height:48px;border:0;background:none;font-size:34px;line-height:1;color:var(--line);padding:0}
 .stars button.on{color:var(--gold)}
 .rate{background:var(--surf);border-radius:14px;padding:14px;margin-top:14px;text-align:center}
+.langbtn{height:42px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;font-weight:800;font-size:14px;white-space:nowrap}
+.chip:disabled{opacity:.45}
+.lshort{display:none}
+@media(max-width:560px){.top .pill{display:none}.lfull{display:none}.lshort{display:inline}.langbtn{padding:0 10px}}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
 .toast.on{opacity:1}
 .tbl{background:#fff;color:#a3170f}
@@ -268,6 +272,7 @@ html{scroll-padding-top:176px}
   <a class="logo" href="#top" aria-label="Uncle Tenders home"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#f6b62b"/><use href="#td" transform="translate(20 22) rotate(-18) scale(.95)"/></svg><span>Uncle Tenders</span></a>
   <span class="pill" id="status"><i></i><span>Checking hours</span></span>
   <span class="sp"></span>
+  <button class="langbtn" id="langBtn" data-notr aria-label="Switch language"><span class="lfull">Tagalog</span><span class="lshort">TL</span></button>
   <button class="cartbtn" id="openCart" aria-label="Open your order"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.5 12h-11z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span id="cartTotal">₱0</span><b id="cartCount">0</b></button>
 </div></header>
 
@@ -351,6 +356,7 @@ html{scroll-padding-top:176px}
   <div class="df" id="dFoot"></div>
 </div></div>
 
+<script src="/i18n.js"></script>
 <script src="/common.js"></script>
 <script src="/app.js"></script>
 </body>

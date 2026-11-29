@@ -40,7 +40,17 @@ let lastOk = 0, inflight = false;
 function loop() { clearTimeout(timer); loadOrders().finally(() => { timer = setTimeout(loop, document.hidden ? 10000 : 3000); }); }
 
 /* tabs */
-const TABS = ["orders", "sales", "customers", "expenses", "stock", "settings"];
+const TABS = ["orders", "sales", "customers", "expenses", "stock", "menu", "settings"];
+/* how long each order has been waiting; orange near the target time, red when late */
+function waitTag(o) {
+  const target = (SET && SET.wait) || 15;
+  if (["new", "prep", "ready"].includes(o.status)) {
+    const m = Math.floor((Date.now() - o.at) / 60000), cls = m >= target ? "late" : m >= target * 0.66 ? "warn" : "ok";
+    return `<span class="timer ${cls}" title="Waiting time (target ${target} min)">${m < 1 ? "<1" : m} min</span> `;
+  }
+  if (o.status === "done" && o.updated) return `<span class="timer done">Served in ${Math.max(1, Math.round((o.updated - o.at) / 60000))} min</span> `;
+  return "";
+}
 function showTab(t) {
   if (!TABS.includes(t)) t = "orders";
   document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
@@ -104,7 +114,7 @@ function ocard(o, isNew) {
   const color = o.status === "cancelled" ? "opacity:.55;border-top-color:#888" : o.status === "ready" ? "border-top-color:#137a3a" : o.status === "prep" ? "border-top-color:#f6b62b" : "";
   const tel = String(o.phone || "").replace(/[^\d+]/g, "");
   return `<div class="oc ${isNew ? "new" : ""}" style="${color}"><div class="h"><span>${o.mode === "dine" ? `<span class="tblno">Table ${esc(o.table)}</span>` : '<span class="tblno to">Take-out</span>'} #${esc(o.no)}</span><span class="num">${peso(o.total)}</span></div>
-  <div class="m">${o.mode === "dine" ? "" : esc(o.when) + " · "}${clock(o.at)} · ${ago(o.at)}</div>
+  <div class="m">${waitTag(o)}${o.mode === "dine" ? "" : esc(o.when) + " · "}${clock(o.at)}</div>
   <div><strong>${esc(o.name)}</strong>${tel ? ` · <a href="tel:${esc(tel)}">${esc(o.phone)}</a>` : ""}</div>
   <ul>${(o.lines || []).map((l) => `<li><strong>${esc(l.qty)}× ${esc(l.n)}</strong>${(l.o || []).length ? `<small>${l.o.map(esc).join("<br>")}</small>` : ""}</li>`).join("")}</ul>
   ${o.note ? `<div class="m">Note: ${esc(o.note)}</div>` : ""}
@@ -133,7 +143,7 @@ function renderSide() {
   if (document.activeElement !== $("#promoIn")) $("#promoIn").value = SET.promo || "";
   const rw = SET.rewards || {}; $("#rwOn").checked = rw.on !== false;
   for (const [id, k] of [["#rwNeed", "needed"], ["#rwMin", "minSpend"], ["#rwVal", "value"]]) if (document.activeElement !== $(id)) $(id).value = rw[k] ?? "";
-  $("#mlist").innerHTML = M.map((m) => `<div class="mrow"><div class="th">${pic(m, SET.photos)}</div><div><strong>${esc(/^[RCB]\d$/.test(m.id) ? m.id + " " : "")}${esc(m.n)}</strong><br><label class="up">Upload photo<input type="file" accept="image/*" data-photo="${m.id}"></label>${SET.photos && SET.photos[m.id] ? ` · <button class="linkb" data-unphoto="${m.id}" style="font-size:13px">Remove</button>` : ""}</div><label class="sw"><input type="checkbox" data-sold="${m.id}" ${SET.soldOut[m.id] ? "checked" : ""}> Sold out</label></div>`).join("");
+  $("#mlist").innerHTML = M.map((m) => `<div class="mrow"><div class="th">${pic(m, SET.photos)}</div><div><strong>${esc(/^[RCB]\d$/.test(m.id) ? m.id + " " : "")}${esc(m.n)}</strong><br><label class="up">Upload photo<input type="file" accept="image/*" data-photo="${m.id}"></label>${SET.photos && SET.photos[m.id] ? ` · <button class="linkb" data-unphoto="${m.id}" style="font-size:13px">Remove</button>` : ""}</div><label class="sw"><input type="checkbox" data-sold="${m.id}" ${SET.soldOut[m.id] ? "checked" : ""}> Sold out</label>${(SET.autoSoldOut || {})[m.id] ? '<span class="chipst out" style="grid-column:2/-1;justify-self:start">Out of stock, hidden from customers until you restock</span>' : ""}</div>`).join("");
 }
 $("#mlist").addEventListener("change", async (e) => {
   const t = e.target;

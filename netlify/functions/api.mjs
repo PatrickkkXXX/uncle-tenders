@@ -19,14 +19,91 @@ const shop = () => getStore({ name: "shop", consistency: "strong" });
 const env = (k) => globalThis.Netlify?.env?.get?.(k) ?? process.env[k];
 
 let MENU = null, MENU_AT = 0;
+// The menu edited in the kitchen page is stored in Blobs; menu.json in the repo is the starting point.
 async function getMenu(req) {
-  if (!MENU || Date.now() - MENU_AT > 60_000) {
-    const r = await fetch(new URL("/menu.json", req.url));
-    if (!r.ok) throw new Error("menu.json could not be loaded");
-    MENU = await r.json();
+  if (!MENU || Date.now() - MENU_AT > 20_000) {
+    const saved = await getStore({ name: "shop", consistency: "strong" }).get("menu", { type: "json" });
+    if (saved) MENU = saved;
+    else {
+      const r = await fetch(new URL("/menu.json", req.url));
+      if (!r.ok) throw new Error("menu.json could not be loaded");
+      MENU = await r.json();
+    }
     MENU_AT = Date.now();
   }
   return MENU;
+}
+const ART_KINDS = ["meal", "box", "big", "fries", "churros", "mac", "rice", "bottle"];
+function cleanMenu(b) {
+  const S = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  const N = (v, lo, hi) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : lo; };
+  const err = (m) => { throw Object.assign(new Error(m), { code: m }); };
+  if (!b || typeof b !== "object") err("bad_menu");
+  const flavors = [...new Set((b.flavors || []).map((f) => S(f, 30)).filter(Boolean))].slice(0, 20);
+  if (!flavors.length) err("flavors");
+  const dips = []; const seenD = new Set();
+  for (const d of b.dips || []) { const n = S(d && d[0], 30), c = /^#[0-9a-f]{6}$/i.test(d && d[1]) ? d[1] : "#f4ecd2"; if (n && !seenD.has(n)) { seenD.add(n); dips.push([n, c]); } }
+  const categories = []; const seenC = new Set();
+  for (const c of b.categories || []) { const id = S(c && c[0], 20).toLowerCase().replace(/[^a-z0-9-]/g, ""), n = S(c && c[1], 30); if (id && n && !seenC.has(id)) { seenC.add(id); categories.push([id, n, S(c[2], 80), S(c[3], 30), S(c[4], 80)]); } }
+  if (!categories.length) err("categories");
+  const items = []; const seenI = new Set();
+  for (const it of (b.items || []).slice(0, 120)) {
+    const id = S(it.id, 6).toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!id || seenI.has(id)) err("item_id"); seenI.add(id);
+    const n = S(it.n, 50); if (!n) err("item_name");
+    if (!seenC.has(it.c)) err("item_category");
+    const o = { id, c: it.c, n, d: S(it.d, 120), p: N(it.p, 0, 100000) };
+    if (S(it.d_tl, 120)) o.d_tl = S(it.d_tl, 120);
+    const pcs = N(it.pcs, 0, 200); if (pcs) o.pcs = pcs;
+    const fl = N(it.fl, 0, flavors.length); if (fl) o.fl = fl;
+    const dp = N(it.dp, 0, 10); if (dp) o.dp = dp;
+    if (Array.isArray(it.dipList)) { const dl = [...new Set(it.dipList.map((x) => S(x, 30)).filter(Boolean))].slice(0, 10); if (dl.length) o.dipList = dl; }
+    if (typeof it.img === "string" && /^\/img\/[\w.-]+\.(jpe?g|png|webp)$/i.test(it.img)) o.img = it.img;
+    const tag = S(it.tag, 20); if (tag) o.tag = tag;
+    if (it.hidden) o.hidden = true;
+    const a = it.a && typeof it.a === "object" ? it.a : {};
+    o.a = { k: ART_KINDS.includes(a.k) ? a.k : "box" };
+    for (const k of ["t", "fries", "mac", "cups", "cajun", "animal", "big"]) if (Number.isFinite(Number(a[k])) && Number(a[k]) > 0) o.a[k] = N(a[k], 0, 30);
+    for (const k of ["col", "lab"]) if (/^#[0-9a-f]{6}$/i.test(a[k] || "")) o.a[k] = a[k];
+    items.push(o);
+  }
+  if (!items.length) err("items");
+  const sh = b.shop || {}, pay = sh.pay || {};
+  const P = (x) => ({ label: S(x && x.label, 20), number: S(x && x.number, 40), name: S(x && x.name, 50) });
+  const url = (u, def) => (/^https:\/\/[\w.-]+\/\S*$/.test(u || "") ? u.slice(0, 200) : def);
+  const shop = { name: S(sh.name, 40) || "Uncle Tenders", facebook: url(sh.facebook, "https://www.facebook.com/uncletenders"), messenger: url(sh.messenger, "https://m.me/uncletenders"), openMinutes: N(sh.openMinutes, 0, 1439), closeMinutes: N(sh.closeMinutes, 1, 1440), pay: { gcash: { ...P(pay.gcash), label: "GCash" }, maya: { ...P(pay.maya), label: "Maya" } } };
+  return { shop, flavors, dips, categories, items };
+}
+// Items, flavors and dips that can't be made because a stock item ran out.
+async function stockOuts(menu) {
+  const inv = await getStore({ name: "shop", consistency: "strong" }).get("inventory", { type: "json" });
+  const res = { items: {}, flavors: [], dips: [] };
+  if (!inv) return res;
+  const out = new Set(inv.items.filter((i) => i.qty <= 0 && i.tracked !== false).map((i) => i.id));
+  if (!out.size) return res;
+  for (const it of menu.items) {
+    const uses = [...((inv.recipes[it.id] || {}).all || []).map((x) => x.ing), ...(it.pcs ? (inv.perPiece || []).map((x) => x.ing) : [])];
+    if (uses.some((u) => out.has(u))) res.items[it.id] = true;
+  }
+  res.flavors = Object.entries(inv.flavors || {}).filter(([, v]) => out.has(v.ing)).map(([f]) => f);
+  res.dips = Object.entries(inv.dips || {}).filter(([, v]) => out.has(v.ing)).map(([d]) => d);
+  return res;
+}
+let POP = null;
+async function popular(today) {
+  if (POP && Date.now() - POP.at < 10 * 60_000) return POP;
+  const st = getStore({ name: "shop", consistency: "strong" });
+  const saved = await st.get("popular", { type: "json" });
+  if (saved && Date.now() - saved.at < 10 * 60_000) return (POP = saved);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, -i));
+  const sums = await Promise.all(days.map((d) => daySummary(d, today)));
+  const week = {};
+  sums.forEach((s) => Object.entries(s.items).forEach(([id, v]) => (week[id] = (week[id] || 0) + v.q)));
+  const best = Object.entries(week).filter(([, q]) => q >= 3).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
+  const t = Object.entries(sums[0].items).filter(([, v]) => v.q >= 3).sort((a, b) => b[1].q - a[1].q)[0];
+  POP = { at: Date.now(), best, today: t ? t[0] : null };
+  await st.setJSON("popular", POP);
+  return POP;
 }
 
 const DEFAULT_REWARDS = { on: true, needed: 10, minSpend: 150, value: 175 };
@@ -83,6 +160,7 @@ async function createOrder(req) {
   const menu = await getMenu(req);
   const items = Object.fromEntries(menu.items.map((i) => [i.id, i]));
   const allDips = menu.dips.map((d) => d[0]);
+  const outs = await stockOuts(menu);
 
   const mode = b.mode === "takeout" ? "takeout" : "dine";
   const table = str(b.table, 6).replace(/[^\w-]/g, "");
@@ -102,13 +180,14 @@ async function createOrder(req) {
   for (const l of b.lines) {
     const it = items[l?.id];
     if (!it) return bad("item");
-    if (settings.soldOut[it.id]) return bad("sold_out", 409);
+    if (settings.soldOut[it.id] || outs.items[it.id] || it.hidden) return bad("sold_out", 409);
     const qty = l.qty;
     if (!Number.isInteger(qty) || qty < 1 || qty > 50) return bad("qty");
     let fl = [];
     if (it.fl) {
       fl = Array.isArray(l.fl) ? l.fl.filter((f) => menu.flavors.includes(f)) : [];
       if (fl.length !== it.fl || new Set(fl).size !== fl.length) return bad("flavors");
+      if (fl.some((f) => outs.flavors.includes(f))) return bad("sold_out", 409);
     }
     const dp = {};
     if (it.dp) {
@@ -116,6 +195,7 @@ async function createOrder(req) {
       let sum = 0;
       for (const [k, v] of Object.entries(l.dp || {})) {
         if (!allowed.includes(k) || !Number.isInteger(v) || v < 1) return bad("dips");
+        if (outs.dips.includes(k)) return bad("sold_out", 409);
         dp[k] = v;
         sum += v;
       }
@@ -338,7 +418,14 @@ export default async (req) => {
   const method = req.method;
   try {
     // ----- public -----
-    if (parts[0] === "state" && method === "GET") return json(await getSettings());
+    if (parts[0] === "state" && method === "GET") {
+      const [sets, menu] = await Promise.all([getSettings(), getMenu(req)]);
+      const outs = await stockOuts(menu);
+      let pop = { best: [], today: null };
+      try { pop = await popular(manilaDay()); } catch (e) { console.error("popular", e); }
+      return json({ ...sets, autoSoldOut: outs.items, outFlavors: outs.flavors, outDips: outs.dips, popular: { best: pop.best, today: pop.today } });
+    }
+    if (parts[0] === "menu" && method === "GET") return json(await getMenu(req));
 
     if (parts[0] === "photo" && parts[1] && method === "GET") {
       const r = await shop().getWithMetadata(`photo/${parts[1]}`, { type: "arrayBuffer" });
@@ -514,6 +601,22 @@ export default async (req) => {
           return json({ list: r.data.list });
         }
       }
+      if (parts[1] === "menu" && method === "PUT") {
+        let clean;
+        try { clean = cleanMenu(await req.json()); } catch (e) { return bad(e.code || "bad_menu"); }
+        await shop().setJSON("menu", clean);
+        MENU = clean; MENU_AT = Date.now();
+        // New flavors and dips get their own stock items so usage can be tracked.
+        try {
+          await updateInventory(req, (inv) => {
+            const has = (id) => inv.items.some((x) => x.id === id);
+            for (const f of clean.flavors) if (f !== "Original" && !inv.flavors[f]) { const id = "sauce-" + slug(f); if (!has(id)) inv.items.push({ id, name: f + " sauce", group: "Sauces", unit: "oz", qty: 0, low: 16, full: 64, tracked: false }); inv.flavors[f] = { ing: id, amt: 0.25 }; }
+            for (const [d] of clean.dips) if (!inv.dips[d]) { const id = "dip-" + slug(d); if (!has(id)) inv.items.push({ id, name: d + " dip", group: "Dips", unit: "oz", qty: 0, low: 16, full: 64, tracked: false }); inv.dips[d] = { ing: id, amt: 1 }; }
+          });
+        } catch (e) { console.error("menu->stock", e); }
+        return json(clean);
+      }
+
       // ----- stock -----
       if (parts[1] === "stock" && !parts[2] && method === "GET") {
         const cur = await getInventory(req);
@@ -529,7 +632,7 @@ export default async (req) => {
         let delta = 0, found = false;
         const inv = await updateInventory(req, (inv) => {
           const it = inv.items.find((x) => x.id === b.id); if (!it) return false;
-          found = true; inv.sample = false;
+          found = true; inv.sample = false; delete it.tracked;
           const before = it.qty;
           it.qty = Math.round((modeA === "add" ? before + amount : modeA === "remove" ? before - amount : amount) * 100) / 100;
           if (modeA === "set" || it.qty > (it.full || 0)) it.full = Math.max(it.full || 0, it.qty);

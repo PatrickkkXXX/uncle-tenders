@@ -15,7 +15,7 @@ function fq(q, unit) {
   if (unit === "oz") return neg + trim(a, 1) + " oz";
   return neg + trim(a, 0) + " pcs";
 }
-const level = (it) => (it.qty <= 0 ? "out" : it.qty <= it.low ? "low" : "ok");
+const level = (it) => (it.tracked === false ? "new" : it.qty <= 0 ? "out" : it.qty <= it.low ? "low" : "ok");
 const byIng = () => Object.fromEntries((INV ? INV.items : []).map((i) => [i.id, i]));
 
 document.addEventListener("kitchen-ready", () => {
@@ -61,7 +61,7 @@ function render() {
 function row(it) {
   const lv = level(it), full = Math.max(it.full || 0, it.qty, it.low * 2, 1), pct = Math.max(0, Math.min(100, (it.qty / full) * 100));
   return `<div class="srow"><div class="nm"><strong>${esc(it.name)}</strong><small>Alert at ${fq(it.low, it.unit)}</small></div>
-  <div><div class="meter ${lv}"><i style="width:${pct}%"></i></div><div class="amt"><b>${fq(it.qty, it.unit)} left</b><span class="chipst ${lv}">${{ ok: "OK", low: "Low", out: "Out" }[lv]}</span><span>of ${fq(full, it.unit)}</span></div></div>
+  <div><div class="meter ${lv}"><i style="width:${pct}%"></i></div><div class="amt"><b>${lv === "new" ? "Not counted yet" : fq(it.qty, it.unit) + " left"}</b><span class="chipst ${lv === "new" ? "low" : lv}">${{ ok: "OK", low: "Low", out: "Out", new: "Tap Count" }[lv]}</span><span>of ${fq(full, it.unit)}</span></div></div>
   <div class="sacts"><button class="btn" data-adj="add" data-id="${esc(it.id)}">Restock</button><button class="btn ghost" data-adj="set" data-id="${esc(it.id)}">Count</button><button class="btn ghost" data-adj="remove" data-id="${esc(it.id)}">Waste</button><button class="btn ghost" data-edit="${esc(it.id)}">Edit</button></div></div>`;
 }
 $("#stockList").addEventListener("click", (e) => {

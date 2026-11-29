@@ -6,13 +6,17 @@ const ls = { get(k, d) { try { const v = localStorage.getItem("ut-" + k); return
 function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 2200); }
 
 try { await UT.load(); } catch (e) { $("#menu").innerHTML = '<div class="empty"><h3>The menu could not load</h3><p>Check your connection and refresh the page.</p></div>'; return; }
-const MENU = UT.menu, SHOP = MENU.shop, M = MENU.items, byId = UT.byId, FLAVORS = MENU.flavors, CATS = MENU.categories;
+const TL = window.LANG === "tl";
+const MENU = UT.menu, SHOP = MENU.shop, M = MENU.items.filter((m) => !m.hidden), byId = UT.byId, FLAVORS = MENU.flavors;
+const CATS = MENU.categories.map((c) => [c[0], (TL && c[3]) || c[1], (TL && c[4]) || c[2]]);
+const desc = (m) => (TL && m.d_tl) || m.d;
 const DIPS = MENU.dips.map((d) => d[0]);
 const STATUS = [["new", "Received"], ["prep", "Preparing"], ["ready", "Ready"], ["done", "Completed"]];
 const bundles = M.filter((m) => m.pcs >= 7);
 const bestPP = Math.min(...bundles.map((m) => m.p / m.pcs));
 
-let SET = { accepting: true, soldOut: {}, photos: {}, promo: "", wait: 0, rewards: { on: false, needed: 10, minSpend: 150, value: 175 } }, online = true;
+let SET = { accepting: true, soldOut: {}, autoSoldOut: {}, outFlavors: [], outDips: [], popular: { best: [], today: null }, photos: {}, promo: "", wait: 0, rewards: { on: false, needed: 10, minSpend: 150, value: 175 } }, online = true;
+const isOut = (id) => !!(SET.soldOut[id] || (SET.autoSoldOut || {})[id]);
 let CARD = null, useReward = false;
 const normPhone = (p) => { const d = String(p || "").replace(/[^\d]/g, ""); if (/^639\d{9}$/.test(d)) return "0" + d.slice(2); return /^09\d{9}$/.test(d) ? d : ""; };
 let cart = ls.get("cart", []).filter((l) => byId[l.id]);
@@ -48,17 +52,20 @@ document.querySelectorAll(".hero .modes button").forEach((b) => (b.onclick = () 
 
 /* menu */
 function card(m) {
-  const inC = cart.filter((l) => l.id === m.id).reduce((s, l) => s + l.qty, 0), simple = !m.fl && !m.dp, out = !!SET.soldOut[m.id];
+  const inC = cart.filter((l) => l.id === m.id).reduce((s, l) => s + l.qty, 0), simple = !m.fl && !m.dp, out = !!isOut(m.id);
   const pp = m.pcs >= 7 ? `<span class="pp">${peso(Math.round(m.p / m.pcs))} per piece</span>` : "";
-  const tag = m.pcs >= 7 && m.p / m.pcs === bestPP ? "Best value per piece" : m.tag || "";
+  const pop = SET.popular || {};
+  const tag = pop.today === m.id ? "Most ordered today" : (pop.best || []).includes(m.id) ? "Best seller" : m.pcs >= 7 && m.p / m.pcs === bestPP ? "Best value per piece" : m.tag || "";
   const ctl = out ? `<button class="add" disabled>Sold out</button>` : simple && inC ? `<div class="mini"><button data-dec="${m.id}" aria-label="Remove one ${esc(m.n)}">−</button><span>${inC}</span><button data-inc="${m.id}" aria-label="Add one ${esc(m.n)}">+</button></div>` : `<button class="add" data-open="${m.id}" aria-label="Add ${esc(m.n)}">${simple ? "+ Add" : "Choose"}</button>`;
-  return `<article class="card" id="i-${m.id}"><button class="art" data-open="${out ? "" : m.id}" tabindex="-1" aria-hidden="true">${P(m)}${out ? '<span class="soldtag">Sold out</span>' : ""}</button>${/^[RCB]/.test(m.id) ? `<span class="code">${m.id === "BK" ? "Barkada" : m.id}</span>` : ""}<div class="body">${inC && !simple ? `<span class="incart">${inC} in order</span>` : tag ? `<span class="tag">${esc(tag)}</span>` : ""}<h3>${esc(m.n)}</h3><p class="d">${esc(m.d)}</p><div class="row"><div><div class="price">${peso(m.p)}</div>${pp}</div>${ctl}</div></div></article>`;
+  return `<article class="card" id="i-${m.id}"><button class="art" data-open="${out ? "" : m.id}" tabindex="-1" aria-hidden="true">${P(m)}${out ? '<span class="soldtag">Sold out</span>' : ""}</button>${/^[RCB]/.test(m.id) ? `<span class="code">${m.id === "BK" ? "Barkada" : m.id}</span>` : ""}<div class="body">${inC && !simple ? `<span class="incart">${inC} in order</span>` : tag ? `<span class="tag">${esc(tag)}</span>` : ""}<h3 data-notr>${esc(m.n)}</h3><p class="d">${esc(desc(m))}</p><div class="row"><div><div class="price">${peso(m.p)}</div>${pp}</div>${ctl}</div></div></article>`;
 }
 function renderMenu() {
   const q = $("#q").value.trim().toLowerCase(); let html = "";
-  for (const [c, t, s] of CATS) { const items = M.filter((m) => m.c === c && (!q || (m.n + " " + m.d + " " + m.id + " " + t).toLowerCase().includes(q))); if (!items.length) continue; html += `<section class="cat" id="${c}" data-c="${c}"><div class="chead"><h2>${esc(t)}</h2><p>${esc(s)}</p></div><div class="grid">${items.map(card).join("")}</div></section>`; }
+  const best = ((SET.popular || {}).best || []).map((id) => byId[id]).filter((m) => m && !m.hidden);
+  if (!q && best.length) html += `<section class="cat" id="best" data-c="best"><div class="chead"><h2>Best sellers</h2><p>What everyone's ordering this week</p></div><div class="grid">${best.map(card).join("").replace(/id="i-/g, 'id="b-')}</div></section>`;
+  for (const [c, t, s] of CATS) { const items = M.filter((m) => m.c === c && (!q || (m.n + " " + m.d + " " + (m.d_tl || "") + " " + m.id + " " + t).toLowerCase().includes(q))); if (!items.length) continue; html += `<section class="cat" id="${c}" data-c="${c}"><div class="chead"><h2>${esc(t)}</h2><p>${esc(s)}</p></div><div class="grid">${items.map(card).join("")}</div></section>`; }
   $("#menu").innerHTML = html || `<div class="empty"><h3>Nothing called “${esc(q)}” yet</h3><p>Try chicken, fries, mac or Coke.</p></div>`;
-  $("#cats").innerHTML = CATS.filter(([c]) => html.includes(`id="${c}"`)).map(([c, t]) => `<a href="#${c}" data-c="${c}">${esc(t)}</a>`).join("");
+  $("#cats").innerHTML = [...(html.includes('id="best"') ? [["best", "Best sellers"]] : []), ...CATS].filter(([c]) => html.includes(`id="${c}"`)).map(([c, t]) => `<a href="#${c}" data-c="${c}">${esc(t)}</a>`).join("");
   spy();
 }
 $("#q").addEventListener("input", renderMenu);
@@ -77,9 +84,9 @@ let S = null;
 function openSheet(id, idx) { const src = idx != null ? cart[idx] : null; S = { id, idx, qty: src ? src.qty : 1, fl: src ? [...(src.fl || [])] : [], dp: src ? { ...(src.dp || {}) } : {}, note: src ? src.note || "" : "" }; $("#sTitle").textContent = byId[id].n; drawSheet(); openM($("#sheet")); }
 function drawSheet() {
   const m = byId[S.id], dl = m.dipList || DIPS, dsum = Object.values(S.dp).reduce((a, b) => a + b, 0);
-  let h = `<div class="sart">${P(m)}</div><p style="margin:0;color:var(--mute)">${esc(m.d)} · <strong style="color:var(--red)">${peso(m.p)}</strong></p>`;
-  if (m.fl) h += `<div class="grp"><h4>${m.fl > 1 ? `Pick ${m.fl} flavors` : "Pick a flavor"}<small class="${S.fl.length === m.fl ? "" : "bad"}">${S.fl.length} of ${m.fl}</small></h4><div class="chips">${FLAVORS.map((f) => `<button class="chip" data-fl="${esc(f)}" aria-pressed="${S.fl.includes(f)}">${esc(f)}</button>`).join("")}</div></div>`;
-  if (m.dp) h += `<div class="grp"><h4>${m.dp > 1 ? `Pick ${m.dp} dips` : "Pick a dip"}<small class="${dsum === m.dp ? "" : "bad"}">${dsum} of ${m.dp}</small></h4><div class="dips">${dl.map((d) => `<div class="dip"><span><i style="background:${esc(UT.dipColor[d] || "#eee")}"></i>${esc(d)}</span><div class="mini"><button data-dm="${esc(d)}" aria-label="Less ${esc(d)}">−</button><span>${S.dp[d] || 0}</span><button data-dp="${esc(d)}" aria-label="More ${esc(d)}">+</button></div></div>`).join("")}</div></div>`;
+  let h = `<div class="sart">${P(m)}</div><p style="margin:0;color:var(--mute)">${esc(desc(m))} · <strong style="color:var(--red)">${peso(m.p)}</strong></p>`;
+  if (m.fl) h += `<div class="grp"><h4>${m.fl > 1 ? `Pick ${m.fl} flavors` : "Pick a flavor"}<small class="${S.fl.length === m.fl ? "" : "bad"}">${S.fl.length} of ${m.fl}</small></h4><div class="chips">${FLAVORS.map((f) => { const o = (SET.outFlavors || []).includes(f); return `<button class="chip" data-fl="${esc(f)}" aria-pressed="${S.fl.includes(f)}" ${o && !S.fl.includes(f) ? "disabled" : ""}><span data-notr>${esc(f)}</span>${o ? " · <small>out</small>" : ""}</button>`; }).join("")}</div></div>`;
+  if (m.dp) h += `<div class="grp"><h4>${m.dp > 1 ? `Pick ${m.dp} dips` : "Pick a dip"}<small class="${dsum === m.dp ? "" : "bad"}">${dsum} of ${m.dp}</small></h4><div class="dips">${dl.map((d) => `<div class="dip"><span><i style="background:${esc(UT.dipColor[d] || "#eee")}"></i><span data-notr>${esc(d)}</span>${(SET.outDips || []).includes(d) ? " · <small>out</small>" : ""}</span><div class="mini"><button data-dm="${esc(d)}" aria-label="Less ${esc(d)}">−</button><span>${S.dp[d] || 0}</span><button data-dp="${esc(d)}" aria-label="More ${esc(d)}" ${(SET.outDips || []).includes(d) ? "disabled" : ""}>+</button></div></div>`).join("")}</div></div>`;
   h += `<div class="grp"><h4><label for="sNote">Note for the kitchen</label><small>optional</small></h4><textarea id="sNote" maxlength="120" placeholder="Extra crispy, sauce on the side…">${esc(S.note)}</textarea></div>`;
   $("#sBody").innerHTML = h; $("#sQty").textContent = S.qty;
   const ok = (!m.fl || S.fl.length === m.fl) && (!m.dp || dsum === m.dp), b = $("#sAdd");
@@ -100,17 +107,17 @@ $("#sAdd").onclick = () => { const m = byId[S.id], l = { id: S.id, qty: S.qty, f
 /* group planner */
 let people = 6, per = 5, wRice = true, wDrink = true;
 function plan() {
-  const need = people * per, opts = ["B1", "B2", "BK"].map((i) => byId[i]).filter((o) => o && !SET.soldOut[o.id]), lim = need + 30, best = Array(lim + 1).fill(null); best[0] = { c: 0, l: [] };
+  const need = people * per, opts = ["B1", "B2", "BK"].map((i) => byId[i]).filter((o) => o && !isOut(o.id)), lim = need + 30, best = Array(lim + 1).fill(null); best[0] = { c: 0, l: [] };
   for (let p = 0; p <= lim; p++) { if (!best[p]) continue; for (const o of opts) { const q = Math.min(lim, p + o.pcs), c = best[p].c + o.p + 40; if (!best[q] || c < best[q].c) best[q] = { c, l: [...best[p].l, o.id] }; } }
   let r = null; for (let p = need; p <= lim; p++) if (best[p] && (!r || best[p].c < r.c)) r = { ...best[p], p }; if (!r) return null;
   const cnt = {}; r.l.forEach((i) => (cnt[i] = (cnt[i] || 0) + 1)); const items = Object.entries(cnt).map(([id, q]) => ({ id, q }));
-  if (wRice && byId.A5 && !SET.soldOut.A5) items.push({ id: "A5", q: people });
-  if (wDrink && byId.D5 && !SET.soldOut.D5) items.push({ id: "D5", q: Math.ceil(people / 4) });
+  if (wRice && byId.A5 && !isOut("A5")) items.push({ id: "A5", q: people });
+  if (wDrink && byId.D5 && !isOut("D5")) items.push({ id: "D5", q: Math.ceil(people / 4) });
   return { items, pcs: r.l.reduce((s, i) => s + byId[i].pcs, 0), tot: items.reduce((s, x) => s + byId[x.id].p * x.q, 0) };
 }
 function renderPlan() {
   $("#pN").textContent = people; const Pl = plan(); if (!Pl) { $("#pres").innerHTML = "<p>Bundles are sold out right now.</p>"; return; }
-  $("#pres").innerHTML = `<ul>${Pl.items.map((x) => `<li><span>${x.q}× ${esc(byId[x.id].n)}</span><span class="num">${peso(byId[x.id].p * x.q)}</span></li>`).join("")}</ul><div class="ptot"><strong>${peso(Pl.tot)}</strong><small>${peso(Math.ceil(Pl.tot / people))} each · ${Pl.pcs} pcs</small></div><div class="opts"><label><input type="checkbox" id="wRice" ${wRice ? "checked" : ""}> Rice for everyone</label><label><input type="checkbox" id="wDrink" ${wDrink ? "checked" : ""}> 1.5 L Coke per 4 people</label></div><button class="btn" id="planAdd">Add this to my order</button>`;
+  $("#pres").innerHTML = `<ul>${Pl.items.map((x) => `<li><span data-notr>${x.q}× ${esc(byId[x.id].n)}</span><span class="num">${peso(byId[x.id].p * x.q)}</span></li>`).join("")}</ul><div class="ptot"><strong>${peso(Pl.tot)}</strong><small>${peso(Math.ceil(Pl.tot / people))} each · ${Pl.pcs} pcs</small></div><div class="opts"><label><input type="checkbox" id="wRice" ${wRice ? "checked" : ""}> Rice for everyone</label><label><input type="checkbox" id="wDrink" ${wDrink ? "checked" : ""}> 1.5 L Coke per 4 people</label></div><button class="btn" id="planAdd">Add this to my order</button>`;
   $("#wRice").onchange = (e) => { wRice = e.target.checked; renderPlan(); };
   $("#wDrink").onchange = (e) => { wDrink = e.target.checked; renderPlan(); };
   $("#planAdd").onclick = () => { for (const x of Pl.items) { const m = byId[x.id]; if (m.fl || m.dp) { for (let i = 0; i < x.q; i++) cart.push({ id: x.id, qty: 1, fl: [], dp: {}, note: "" }); } else addLine({ id: x.id, qty: x.q }); } save(); renderMenu(); openCart(); toast("Added. Pick flavors for each box"); };
@@ -134,11 +141,11 @@ function drawCart() {
     if (!cart.length) { B.innerHTML = `<div class="empty"><h3>Your box is empty</h3><p>Pick something from the menu.</p></div>`; F.innerHTML = `<button class="btn" data-close>Browse the menu</button>`; return; }
     const has = (c) => cart.some((l) => byId[l.id].c === c), ups = [];
     if (!has("drinks")) ups.push("D1", count() > 3 ? "D5" : "D3"); if (!cart.some((l) => l.id === "A3")) ups.push("A3"); if (cart.some((l) => /^[RC]/.test(l.id)) && !cart.some((l) => l.id === "A5")) ups.push("A5");
-    const U = ups.filter((id) => byId[id] && !SET.soldOut[id]).slice(0, 3);
-    B.innerHTML = cart.map((l, i) => { const m = byId[l.id], nd = needs(l), cust = m.fl || m.dp, out = SET.soldOut[l.id]; return `<div class="line"><div class="th">${P(m)}</div><div><h5>${esc(m.n)}</h5><p class="o">${out ? '<strong style="color:var(--red)">Sold out, please remove</strong>' : opts(l).map(esc).join(" · ") || esc(m.d)}</p>${nd ? `<button class="linkb" data-edit="${i}">Pick flavors and dips</button>` : cust ? `<button class="linkb" data-edit="${i}">Edit</button>` : ""}</div><div class="r"><span class="num" style="font-weight:800">${peso(lineTotal(l))}</span><div class="mini"><button data-lm="${i}" aria-label="Less">−</button><span>${l.qty}</span><button data-lp="${i}" aria-label="More">+</button></div></div></div>`; }).join("")
-      + (U.length ? `<div class="ups"><h4>Complete the meal</h4><div class="chips">${U.map((id) => `<button class="chip" data-up="${id}">+ ${esc(byId[id].n)} · ${peso(byId[id].p)}</button>`).join("")}</div></div>` : "")
+    const U = ups.filter((id) => byId[id] && !isOut(id)).slice(0, 3);
+    B.innerHTML = cart.map((l, i) => { const m = byId[l.id], nd = needs(l), cust = m.fl || m.dp, out = isOut(l.id); return `<div class="line"><div class="th">${P(m)}</div><div><h5 data-notr>${esc(m.n)}</h5><p class="o">${out ? '<strong style="color:var(--red)">Sold out, please remove</strong>' : opts(l).map(esc).join(" · ") || esc(desc(m))}</p>${nd ? `<button class="linkb" data-edit="${i}">Pick flavors and dips</button>` : cust ? `<button class="linkb" data-edit="${i}">Edit</button>` : ""}</div><div class="r"><span class="num" style="font-weight:800">${peso(lineTotal(l))}</span><div class="mini"><button data-lm="${i}" aria-label="Less">−</button><span>${l.qty}</span><button data-lp="${i}" aria-label="More">+</button></div></div></div>`; }).join("")
+      + (U.length ? `<div class="ups"><h4>Complete the meal</h4><div class="chips">${U.map((id) => `<button class="chip" data-up="${id}" data-notr>+ ${esc(byId[id].n)} · ${peso(byId[id].p)}</button>`).join("")}</div></div>` : "")
       + `<div class="split"><span>Splitting the bill?</span><div class="mini"><button data-sm aria-label="Fewer people">−</button><span>${split}</span><button data-sp aria-label="More people">+</button></div><strong class="num">${split > 1 ? peso(Math.ceil(total() / split)) + " each" : "Just me"}</strong></div>`;
-    const bad = cart.some(needs) || cart.some((l) => SET.soldOut[l.id]), closed = SET.accepting === false;
+    const bad = cart.some(needs) || cart.some((l) => isOut(l.id)), closed = SET.accepting === false;
     F.innerHTML = `<div class="tot"><span>Total</span><span class="num">${peso(total())}</span></div><button class="btn" id="toCk" ${bad || closed ? "disabled" : ""}>${closed ? "Online ordering is paused. Order at the counter" : bad ? "Finish your choices first" : "Checkout"}</button>`;
     $("#toCk").onclick = () => { view = "checkout"; drawCart(); };
     return;
@@ -164,13 +171,13 @@ function drawCart() {
     const msg = { new: ["Order received", "The kitchen has your order."], prep: ["Frying now", "Your chicken is in the fryer."], ready: [dine ? "Coming to your table" : "Ready at the counter", dine ? "Hot and on its way to you." : `Show order ${t.no} at the counter.`], done: ["Enjoy!", "Salamat for eating at Uncle Tenders."], cancelled: ["Order cancelled", "Please ask our staff at the counter."] }[st] || ["Order received", ""];
     const PY = SHOP.pay[t.pay] || { label: "", number: "", name: "" };
     const payBox = !t.id ? "" : L.paid ? `<div class="paybox ok"><strong>Paid</strong><span>Thank you! Payment confirmed.</span></div>`
-      : t.pay === "counter" ? `<div class="paybox"><strong>Pay at the counter</strong><span>Tell the cashier order <b>#${esc(t.no)}</b>${dine ? ` (table ${esc(t.table)})` : ""} and pay <b>${peso(t.total)}</b>. Cash or card.</span></div>`
+      : t.pay === "counter" ? `<div class="paybox"><strong>Pay at the counter</strong><span>${esc(`Tell the cashier order #${t.no}${dine ? ` (table ${t.table})` : ""} and pay ${peso(t.total)}. Cash or card.`)}</span></div>`
       : L.payRef ? `<div class="paybox wait"><strong>Payment sent</strong><span>${esc(PY.label)} reference ${esc(L.payRef)}. We'll confirm it shortly.</span></div>`
-      : `<div class="paybox"><strong>Pay ${peso(t.total)} with ${esc(PY.label)}</strong><span>Send to <b class="num">${esc(PY.number)}</b> · ${esc(PY.name)}</span><button class="chip" id="cpAcct" style="margin-top:8px">Copy number</button><div class="f" id="f-ref" style="margin:12px 0 0"><label for="payRef">Reference number from your ${esc(PY.label)} receipt</label><input id="payRef" type="text" inputmode="numeric" maxlength="40" autocomplete="off" placeholder="e.g. 1012 345 678901"><span class="err">Add the reference number so we can match your payment</span></div><button class="btn" id="sendRef" style="margin-top:8px;width:100%">I've paid · send reference</button></div>`;
+      : `<div class="paybox"><strong>Pay ${peso(t.total)} with ${esc(PY.label)}</strong><span>${esc(`Send to ${PY.number} · ${PY.name}`)}</span><button class="chip" id="cpAcct" style="margin-top:8px">Copy number</button><div class="f" id="f-ref" style="margin:12px 0 0"><label for="payRef">Reference number from your ${esc(PY.label)} receipt</label><input id="payRef" type="text" inputmode="numeric" maxlength="40" autocomplete="off" placeholder="e.g. 1012 345 678901"><span class="err">Add the reference number so we can match your payment</span></div><button class="btn" id="sendRef" style="margin-top:8px;width:100%">I've paid · send reference</button></div>`;
     B.innerHTML = (t.id ? `<div class="track">${STATUS.map(([k, l], i) => `<div class="${st !== "cancelled" && i <= idx ? "on" : ""} ${i === idx && st !== "done" ? "now" : ""}">${l}</div>`).join("")}</div><div class="statusbig">${msg[0]}</div><p class="statussub">${msg[1]}</p>${payBox}` : `<div class="paybox"><strong>We couldn't reach the kitchen</strong><span>Your order was not sent. Please show this to our staff at the counter, or try again.</span></div>`)
       + (t.id && L.stamped ? `<p class="statussub" style="margin:12px 0 0">You earned a stamp on your card.</p>` : t.id && SET.rewards.on && normPhone(t.phone) && (t.subtotal ?? t.total) >= SET.rewards.minSpend && st !== "cancelled" ? `<p class="statussub" style="margin:12px 0 0">You'll get a stamp once the kitchen starts your order.</p>` : "")
       + (t.id && st === "done" && !L.rated ? `<div class="rate"><strong>How was your food?</strong><div class="stars" id="stars">${[1, 2, 3, 4, 5].map((n) => `<button data-star="${n}" aria-label="${n} star${n > 1 ? "s" : ""}">★</button>`).join("")}</div><textarea id="rateC" maxlength="300" placeholder="Anything we should know? (optional)"></textarea><button class="btn" id="rateSend" style="margin-top:8px;width:100%" disabled>Send rating</button></div>` : t.id && L.rated ? `<p class="statussub" style="margin-top:12px">Thanks for rating us!</p>` : "")
-      + `<div class="ticket" style="margin-top:14px"><h3>Uncle Tenders</h3><div class="tn">Order #${esc(t.no)}</div><div class="tl"><span>${esc(t.modeL)}</span><span>${esc(t.when)}</span></div><div class="tl"><span>${esc(t.name)}</span><span class="num">${esc(t.phone)}</span></div><hr>${t.lines.map((l) => `<div class="tl"><span>${l.qty}× ${esc(l.n)}</span><span class="num">${peso(l.t)}</span></div>${l.o.length ? `<p class="ts">${l.o.map(esc).join("<br>")}</p>` : ""}`).join("")}<hr>${t.discount ? `<div class="tl"><span>Stamp card reward</span><span class="num">−${peso(t.discount)}</span></div>` : ""}<div class="tl big"><span>Total</span><span class="num">${peso(t.total)}</span></div><div class="tl"><span>Payment</span><span>${esc(t.payL)}${L.paid ? " · paid" : ""}</span></div>${t.note ? `<p class="ts" style="margin:6px 0 0">Note: ${esc(t.note)}</p>` : ""}</div>`;
+      + `<div class="ticket" style="margin-top:14px"><h3>Uncle Tenders</h3><div class="tn">Order #${esc(t.no)}</div><div class="tl"><span>${esc(t.modeL)}</span><span>${esc(t.when)}</span></div><div class="tl"><span>${esc(t.name)}</span><span class="num">${esc(t.phone)}</span></div><hr>${t.lines.map((l) => `<div class="tl"><span data-notr>${l.qty}× ${esc(l.n)}</span><span class="num">${peso(l.t)}</span></div>${l.o.length ? `<p class="ts" data-notr>${l.o.map(esc).join("<br>")}</p>` : ""}`).join("")}<hr>${t.discount ? `<div class="tl"><span>Stamp card reward</span><span class="num">−${peso(t.discount)}</span></div>` : ""}<div class="tl big"><span>Total</span><span class="num">${peso(t.total)}</span></div><div class="tl"><span>Payment</span><span>${esc(t.payL)}${L.paid ? " · paid" : ""}</span></div>${t.note ? `<p class="ts" style="margin:6px 0 0">Note: ${esc(t.note)}</p>` : ""}</div>`;
     F.innerHTML = t.id ? `<button class="btn ghost" id="addMore">Order something else</button>` : `<button class="btn" id="retry">Try sending again</button><button class="btn ghost" id="addMore">Back to menu</button>`;
     const cp = $("#cpAcct"); if (cp) cp.onclick = () => copy(PY.number.replace(/\s/g, ""), "Number copied");
     const sr = $("#sendRef"); if (sr) sr.onclick = async () => { const v = $("#payRef").value.trim(); $("#f-ref").classList.toggle("bad", v.length < 4); if (v.length < 4) return; sr.disabled = true; try { const r = await api(`orders/${t.id}/payref`, { method: "POST", body: { ref: v } }); T0.live = r; ls.set("track", T0); drawCart(); toast("Reference sent"); } catch (e) { sr.disabled = false; toast("Could not send. Show your receipt at the counter"); } };
@@ -248,16 +255,20 @@ $("#again").onclick = () => { const l = ls.get("last", []); if (!l.length) retur
 $("#again").hidden = !ls.get("last", []).length;
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshState(); if (T0 && T0.id) startPoll(); } });
 
+/* language */
+$("#langBtn").querySelector(".lfull").textContent = TL ? "English" : "Tagalog"; $("#langBtn").querySelector(".lshort").textContent = TL ? "EN" : "TL";
+$("#langBtn").onclick = () => window.setLang(TL ? "en" : "tl");
+
 /* stamp card */
 $("#myCard").onclick = () => { drawCardM(); openM($("#cardM")); };
 function drawCardM(c) {
   const rw = SET.rewards, B = $("#cardBody");
-  if (!c) { B.innerHTML = `<p style="margin-top:0">Get a stamp for every order of ${peso(rw.minSpend)} or more. Collect ${rw.needed} stamps and get <strong>${peso(rw.value)} off</strong> your next order.</p><div class="f" id="f-cp"><label for="cardPhone">Your mobile number</label><input id="cardPhone" type="tel" inputmode="tel" placeholder="09XX XXX XXXX" value="${esc(ck.phone)}"><span class="err">Use an 11-digit PH number like 0917 123 4567</span></div><button class="btn" id="cardGo" style="width:100%">Show my stamps</button>`;
+  if (!c) { B.innerHTML = `<p style="margin-top:0">${esc(`Get a stamp for every order of ${peso(rw.minSpend)} or more. Collect ${rw.needed} stamps and get ${peso(rw.value)} off your next order.`)}</p><div class="f" id="f-cp"><label for="cardPhone">Your mobile number</label><input id="cardPhone" type="tel" inputmode="tel" placeholder="09XX XXX XXXX" value="${esc(ck.phone)}"><span class="err">Use an 11-digit PH number like 0917 123 4567</span></div><button class="btn" id="cardGo" style="width:100%">Show my stamps</button>`;
     const go = async () => { const p = normPhone($("#cardPhone").value); $("#f-cp").classList.toggle("bad", !p); if (!p) return; try { const r = await api(`card?phone=${p}`); ck.phone = p; ls.set("ck", { ...ck, note: "" }); drawCardM({ ...r, phone: p }); } catch (e) { toast("Could not load your card"); } };
     $("#cardGo").onclick = go; $("#cardPhone").onkeydown = (e) => { if (e.key === "Enter") go(); }; return; }
   const chick = '<svg viewBox="-20 -12 40 24" aria-hidden="true"><use href="#td"/></svg>';
   B.innerHTML = `<div class="cardbox"><h3>Uncle Tenders</h3><div style="opacity:.85">Stamp card · ${esc(c.phone.slice(0, 4))}•••${esc(c.phone.slice(-3))}</div><div class="stampgrid">${Array.from({ length: rw.needed }, (_, i) => `<div class="stamp ${i < c.stamps ? "on" : ""}">${i < c.stamps ? chick : i + 1}</div>`).join("")}</div><div style="font-weight:800">${c.stamps} of ${rw.needed} stamps</div></div>
-  ${c.available ? `<div class="reward" style="margin-top:14px"><span>You have <strong>${c.available} reward${c.available > 1 ? "s" : ""}</strong> worth ${peso(rw.value)} off each. Use it at checkout with this number.</span></div>` : `<p style="color:var(--mute)">${rw.needed - c.stamps} more stamp${rw.needed - c.stamps === 1 ? "" : "s"} to get ${peso(rw.value)} off.</p>`}
+  ${c.available ? `<div class="reward" style="margin-top:14px"><span>${esc(`You have ${c.available} reward${c.available > 1 ? "s" : ""} worth ${peso(rw.value)} off each. Use it at checkout with this number.`)}</span></div>` : `<p style="color:var(--mute)">${rw.needed - c.stamps} more stamp${rw.needed - c.stamps === 1 ? "" : "s"} to get ${peso(rw.value)} off.</p>`}
   <p class="backend" style="color:var(--mute);font-size:14px">Stamps are added when the kitchen starts an order of ${peso(rw.minSpend)} or more placed with this number.</p><button class="btn ghost" id="cardOther" style="width:100%">Check another number</button>`;
   $("#cardOther").onclick = () => drawCardM();
 }
@@ -266,7 +277,7 @@ $("#callBtn").onclick = () => { $("#callTable").textContent = `Table ${table}`; 
 $("#callM").addEventListener("click", async (e) => { const b = e.target.closest("[data-req]"); if (!b) return; b.disabled = true; try { await api("requests", { method: "POST", body: { table, type: b.dataset.req } }); closeM($("#callM")); toast("Got it! A staff member is coming."); } catch (err) { toast("Could not send. Please wave at our staff"); } b.disabled = false; });
 
 async function refreshState() {
-  try { const s = await api("state"); SET = { ...SET, ...s, accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {} }; online = true; }
+  try { const s = await api("state"); SET = { ...SET, ...s, accepting: s.accepting !== false, soldOut: s.soldOut || {}, autoSoldOut: s.autoSoldOut || {}, outFlavors: s.outFlavors || [], outDips: s.outDips || [], popular: s.popular || { best: [], today: null }, photos: s.photos || {} }; online = true; }
   catch (e) { online = false; }
   $("#closedbar").hidden = SET.accepting !== false;
   $("#promo").hidden = !SET.promo; $("#promo").textContent = SET.promo || "";
