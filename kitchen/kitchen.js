@@ -38,7 +38,6 @@ async function start() {
 /* check for new orders every 3 s while the page is on screen, every 10 s in a background tab */
 let lastOk = 0, inflight = false;
 function loop() { clearTimeout(timer); loadOrders().finally(() => { timer = setTimeout(loop, document.hidden ? 10000 : 3000); }); }
-if (PASS) { const r = await login(PASS); if (r === "ok") start(); else { ss.set(""); PASS = ""; } }
 
 /* tabs */
 const TABS = ["orders", "sales", "customers", "expenses", "stock", "settings"];
@@ -78,7 +77,8 @@ async function loadOrders() {
     render(prev);
   } catch (e) {
     if (e.status === 401) { ss.set(""); location.reload(); return; }
-    $("#banner").innerHTML = `<div class="err-banner">Can't reach the server. Orders may be out of date. Retrying…</div>`;
+    console.error(e);
+    $("#banner").innerHTML = `<div class="err-banner">${e.status ? "Can't reach the server. Orders may be out of date. Retrying…" : "Something went wrong showing the orders: " + esc(e.message || e) + ". Please send this to whoever set up the site."}</div>`;
   } finally { inflight = false; }
 }
 function beep() { if (!audio || !$("#sound").checked) return; try { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(0.25, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.7); o.start(); o.stop(audio.currentTime + 0.7); } catch (e) {} }
@@ -149,4 +149,6 @@ $("#mkQR").onclick = () => {
   for (let i = 1; i <= n; i++) { const c = document.createElement("div"); c.className = "qrc"; c.innerHTML = `<small>Uncle Tenders</small><div class="q"></div><strong>Table ${i}</strong><small>Scan to order and pay</small>`; g.appendChild(c); const q = qrcode(0, "M"); q.addData(base + "#table-" + i); q.make(); c.querySelector(".q").innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
   $("#qrsec").hidden = false; $("#qrsec").scrollIntoView({ behavior: "smooth" });
 };
+/* auto-login when the passcode is remembered in this tab (runs last, after everything above is defined) */
+if (PASS) { const r = await login(PASS); if (r === "ok") start(); else { ss.set(""); PASS = ""; } }
 })();
