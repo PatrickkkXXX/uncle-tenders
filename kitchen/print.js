@@ -8,8 +8,10 @@
 const { esc, peso, clock } = UT;
 const $ = (s) => document.querySelector(s);
 const KEY = "ut-print";
-const DEF = { method: "bt", width: 58, drawer: true, autoReceipt: true, autoSlip: false, header: "", footer: "Salamat po! Come again.", copies: 1 };
-let CFG = (() => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { return { ...DEF }; } })();
+const DEF = { method: "bt", width: 58, drawerMode: "receipt", autoReceipt: true, autoSlip: false, header: "", footer: "Salamat po! Come again.", copies: 1 };
+let CFG = (() => { try { const v = JSON.parse(localStorage.getItem(KEY) || "{}"); if (!v.drawerMode && v.drawer === false) v.drawerMode = "off"; delete v.drawer; return { ...DEF, ...v }; } catch (e) { return { ...DEF }; } })();
+/* cash drawer: "receipt" = opens every time a receipt prints, "cash" = only for cash payments, "off" = only with the Open drawer button */
+const autoKick = (via) => CFG.method !== "dialog" && (CFG.drawerMode === "receipt" || (CFG.drawerMode === "cash" && via === "cash"));
 const saveCfg = () => { try { localStorage.setItem(KEY, JSON.stringify(CFG)); } catch (e) {} };
 const toast = (t) => (window.KITCHEN ? window.KITCHEN.toast(t) : null);
 
@@ -122,12 +124,12 @@ function dialogPrint(html) {
 /* plain-text version of the same bytes for the print window */
 function asText(bytes) { let s = "", skip = 0; for (let i = 0; i < bytes.length; i++) { const b = bytes[i]; if (b === 0x1b || b === 0x1d) { const nx = bytes[i + 1]; skip = nx === 0x40 ? 1 : nx === 0x70 ? 4 : nx === 0x56 ? 3 : nx === 0x74 ? 2 : 2; i += skip; continue; } if (b === 0x0a || (b >= 0x20 && b < 0x7f)) s += String.fromCharCode(b); } return s; }
 
-async function send(bytes, label) {
+async function send(bytes, label, rest) {
   try {
     for (let c = 0; c < Math.max(1, CFG.copies || 1); c++) {
       if (CFG.method === "rawbt") { rawbtSend(bytes); break; }
       if (CFG.method === "dialog") { dialogPrint(asText(bytes)); break; }
-      await btWrite(bytes);
+      await btWrite(c === 0 || !rest ? bytes : rest);
     }
     if (CFG.method === "bt") toast(label + " printed");
     return true;
@@ -138,7 +140,7 @@ async function send(bytes, label) {
 }
 window.PRINT = {
   cfg: () => CFG,
-  receipt: (o, opt = {}) => send(receiptBytes(o, opt), "Receipt"),
+  receipt: (o, opt = {}) => { const kick = opt.kick !== undefined ? !!opt.kick : autoKick(o.paidVia); return send(receiptBytes(o, { ...opt, kick }), "Receipt", kick ? receiptBytes(o, { ...opt, kick: false }) : null); },
   slip: (o) => send(slipBytes(o), "Kitchen slip"),
   kick: () => (CFG.method === "dialog" ? toast("Open the drawer by hand (print window can't open it)") : send(kickBytes(), "Drawer")),
   autoSlipOk: () => CFG.autoSlip && CFG.method === "bt" && BT.ch && BT.device && BT.device.gatt.connected,
@@ -162,7 +164,7 @@ function payDialog(o) {
       : via === "card" ? `<p>Charge <strong>${peso(o.total)}</strong> on the card terminal first, then confirm here.</p><div class="f"><label for="payNote">Approval code <small class="backend">optional</small></label><input id="payNote" type="text" maxlength="40" autocomplete="off"></div>`
       : `${o.payRef ? `<div class="refbox" style="margin-bottom:12px">Customer sent ref no. <strong>${esc(o.payRef)}</strong>. Check it in your ${via === "maya" ? "Maya" : "GCash"} app.</div>` : ""}<div class="f"><label for="payNote">Reference number <small class="backend">optional</small></label><input id="payNote" type="text" maxlength="40" value="${esc(o.payRef || "")}" autocomplete="off"></div>`}
       <label class="toggle" style="margin:4px 8px 8px 0"><input type="checkbox" id="pPrint" ${CFG.autoReceipt ? "checked" : ""}> Print receipt</label>
-      ${via === "cash" ? `<label class="toggle" style="margin:4px 0 8px"><input type="checkbox" id="pKick" ${CFG.drawer ? "checked" : ""}> Open cash drawer</label>` : ""}
+      ${CFG.method !== "dialog" ? `<label class="toggle" style="margin:4px 0 8px"><input type="checkbox" id="pKick" ${autoKick(via) ? "checked" : ""}> Open cash drawer</label>` : ""}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="btn ghost" id="pCancel">Cancel</button><button class="btn" id="pOk">Mark paid</button></div>`;
       BOX.querySelectorAll("[data-via]").forEach((b) => (b.onclick = () => { via = b.dataset.via; draw(); }));
       const ci = $("#cashIn");
@@ -198,15 +200,19 @@ function renderSettings() {
   </div>
   <div class="f"><label for="pHeader">Top of receipt <small class="backend">address, phone, business details</small></label><textarea id="pHeader" maxlength="200" placeholder="123 Rizal St, Quezon City&#10;0917 555 0123">${esc(CFG.header)}</textarea></div>
   <div class="f"><label for="pFooter">Bottom of receipt</label><input id="pFooter" type="text" maxlength="80" value="${esc(CFG.footer)}"></div>
+  <div class="f"><label for="pDrawerMode">Open the cash drawer automatically</label><select id="pDrawerMode" ${CFG.method === "dialog" ? "disabled" : ""}>
+    <option value="receipt" ${CFG.drawerMode === "receipt" ? "selected" : ""}>On: every receipt</option>
+    <option value="cash" ${CFG.drawerMode === "cash" ? "selected" : ""}>On: cash payments only</option>
+    <option value="off" ${CFG.drawerMode === "off" ? "selected" : ""}>Off: use the Open drawer button</option></select>
+    <small class="backend">${CFG.method === "dialog" ? "The print window can't open the drawer. Use Bluetooth or RawBT." : "You can still untick \"Open cash drawer\" on a single payment. The drawer cable must be plugged into the printer."}</small></div>
   <label class="toggle" style="margin:0 8px 8px 0"><input type="checkbox" id="pAutoR" ${CFG.autoReceipt ? "checked" : ""}> Print receipt when marked paid</label>
-  <label class="toggle" style="margin:0 8px 8px 0"><input type="checkbox" id="pDrawer" ${CFG.drawer ? "checked" : ""}> Open cash drawer for cash payments</label>
   <label class="toggle" style="margin:0 0 8px"><input type="checkbox" id="pAutoS" ${CFG.autoSlip ? "checked" : ""}> Print a kitchen slip for every new order</label>
   ${CFG.autoSlip && CFG.method !== "bt" ? '<p class="backend">Automatic kitchen slips only work with the Bluetooth method. With other methods, tap "Slip" on the order.</p>' : ""}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn sm ghost" id="pTest">Print a test</button><button class="btn sm ghost" id="pKickT">Open drawer</button></div>
   <p class="backend">These settings are saved on this device only, so each phone or tablet can use its own printer. Receipts say "Order slip, not an official receipt".</p>`;
   const bind = (id, k, fn) => { const el = $(id); if (el) el.onchange = () => { CFG[k] = fn(el); saveCfg(); renderSettings(); }; };
   bind("#pMethod", "method", (el) => el.value); bind("#pWidth", "width", (el) => +el.value); bind("#pCopies", "copies", (el) => +el.value);
-  bind("#pAutoR", "autoReceipt", (el) => el.checked); bind("#pDrawer", "drawer", (el) => el.checked); bind("#pAutoS", "autoSlip", (el) => el.checked);
+  bind("#pAutoR", "autoReceipt", (el) => el.checked); bind("#pDrawerMode", "drawerMode", (el) => el.value); bind("#pAutoS", "autoSlip", (el) => el.checked);
   $("#pHeader").oninput = (e) => { CFG.header = e.target.value; saveCfg(); };
   $("#pFooter").oninput = (e) => { CFG.footer = e.target.value; saveCfg(); };
   const c = $("#pConnect"); if (c) c.onclick = async () => { try { await btConnect(true); toast("Printer connected"); } catch (e) { toast(e && e.name === "NotFoundError" ? "No printer picked" : (e && e.message) || "Could not connect"); } };

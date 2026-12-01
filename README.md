@@ -39,3 +39,4 @@ Originally everything was in `menu.json`: prices, item names, flavors, dips, ope
 2. Open `https://<your-site>/kitchen/` in Bluefy and log in.
 3. Settings → Receipt printer → method **Bluetooth** → **Connect printer** → pick the OC-58IIH → **Print a test**.
 4. On an order, **Take payment** marks it paid, shows the change, prints the receipt and opens the cash drawer (only if the drawer cable is plugged into the printer).
+5. **Open the cash drawer automatically** (Settings → Receipt printer): *every receipt*, *cash payments only*, or *off* (then use the **Open drawer** button). You can also untick "Open cash drawer" on a single payment.
