@@ -41,8 +41,6 @@
     "Your mobile number": "Mobile number mo", "Show my stamps": "Ipakita ang stamps ko", "Check another number": "Ibang numero", "Could not load your card": "Hindi ma-load ang card mo",
     "Got it! A staff member is coming.": "Sige po! Papunta na ang staff.", "Could not send. Please wave at our staff": "Hindi naipadala. Kumaway na lang po sa staff",
     "The menu could not load": "Hindi ma-load ang menu",
-    "Buzzer is on": "Naka-on ang buzzer", "Want an alert when it's coming?": "Gusto mo ng alert kapag papunta na?", "We'll buzz you when it's ready": "Bu-buzz-in ka namin kapag handa na", "Turn on buzzer": "I-on ang buzzer",
-    "Buzzer on. We'll ring this phone when it's ready": "Naka-on ang buzzer. Tutunog ang phone mo kapag handa na", "We're calling you!": "Tinatawag ka namin!", "Your food is coming!": "Papunta na ang pagkain mo!", "Your order is ready!": "Handa na ang order mo!",
     "Our staff is bringing it to your table.": "Dinadala na ng staff sa mesa mo.", "Please get it at the counter.": "Pakikuha po sa counter.", "Got it": "Sige", "Check your connection and refresh the page.": "Tingnan ang internet at i-refresh ang page.",
   };
   const RX = [

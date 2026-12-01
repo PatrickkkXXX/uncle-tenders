@@ -42,52 +42,6 @@ function openM(el) { el.style.zIndex = ++zTop; el.hidden = false; document.body.
 function closeM(el) { if (!el || el.hidden) return; el.hidden = true; if (!document.querySelector(".modal:not([hidden])")) document.body.classList.remove("locked"); el.dispatchEvent(new Event("close")); }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const o = [...document.querySelectorAll(".modal:not([hidden])")].pop(); if (o) closeM(o); } });
 
-/* ---------- phone buzzer ----------
-   Turned on with one tap (phones only allow sound after a tap). When the kitchen marks the order ready, or taps
-   "Buzz again", the phone flashes, chimes until tapped, vibrates on Android and taps on newer iPhones.
-   iPhone silent switch: audio is marked as media so it still plays. The screen is kept awake while waiting. */
-const BUZ = { on: false, audio: null, ctx: null, wake: null, loop: null };
-function chimeWav() {
-  const rate = 22050, notes = [[1318, 0.16], [0, 0.04], [1568, 0.16], [0, 0.04], [2093, 0.32], [0, 0.5]];
-  const total = notes.reduce((a, n) => a + n[1], 0), len = Math.floor(rate * total), data = new Int16Array(len);
-  let i = 0; for (const [f, d] of notes) { const n = Math.floor(rate * d); for (let k = 0; k < n && i < len; k++, i++) { const env = Math.min(1, k / 200) * Math.max(0, 1 - k / n); data[i] = f ? Math.round(32767 * 0.9 * env * (Math.sin(2 * Math.PI * f * k / rate) + 0.35 * Math.sin(4 * Math.PI * f * k / rate)) / 1.35) : 0; } }
-  const buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf), w = (o, t) => [...t].forEach((c, j) => v.setUint8(o + j, c.charCodeAt(0)));
-  w(0, "RIFF"); v.setUint32(4, 36 + len * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, len * 2, true);
-  new Int16Array(buf, 44).set(data);
-  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
-}
-async function keepAwake() { try { if ("wakeLock" in navigator && !document.hidden && BUZ.on) BUZ.wake = await navigator.wakeLock.request("screen"); } catch (e) {} }
-async function buzzerOn() {
-  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
-  if (!BUZ.audio) { BUZ.audio = new Audio(chimeWav()); BUZ.audio.loop = true; BUZ.audio.preload = "auto"; }
-  try { BUZ.audio.muted = true; await BUZ.audio.play(); BUZ.audio.pause(); BUZ.audio.currentTime = 0; BUZ.audio.muted = false; } catch (e) {}
-  try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
-  BUZ.on = true; ls.set("buzz", T0 && T0.id); keepAwake();
-  try { BUZ.audio.play().then(() => setTimeout(() => { if (!BUZ.loop) { BUZ.audio.pause(); BUZ.audio.currentTime = 0; } }, 900)).catch(() => {}); } catch (e) {}
-  toast("Buzzer on. We'll ring this phone when it's ready");
-  if (isShown($("#drawer")) && view === "track") drawCart();
-}
-function buzz(again) {
-  if (!T0) return;
-  const dine = T0.mode === "dine";
-  $("#buzzT").textContent = again ? "We're calling you!" : dine ? "Your food is coming!" : "Your order is ready!";
-  $("#buzzNo").textContent = "#" + T0.no;
-  $("#buzzS").textContent = dine ? "Our staff is bringing it to your table." : "Please get it at the counter.";
-  $("#buzzM").hidden = false; document.body.classList.add("locked");
-  clearInterval(BUZ.loop); let n = 0;
-  const pulse = () => {
-    n++;
-    try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 700]); } catch (e) {}
-    try { const h = $("#hapt"); for (let k = 0; k < 3; k++) setTimeout(() => h.click(), k * 120); } catch (e) {}
-    document.title = n % 2 ? "ORDER READY!" : "Uncle Tenders Menu";
-    if (n > 40) stopBuzz();
-  };
-  if (BUZ.audio) { try { BUZ.audio.currentTime = 0; BUZ.audio.play().catch(() => {}); } catch (e) {} }
-  pulse(); BUZ.loop = setInterval(pulse, 1500);
-}
-function stopBuzz() { clearInterval(BUZ.loop); BUZ.loop = null; if (BUZ.audio) { BUZ.audio.pause(); BUZ.audio.currentTime = 0; } try { navigator.vibrate && navigator.vibrate(0); } catch (e) {} document.title = "Uncle Tenders Menu"; $("#buzzM").hidden = true; if (!document.querySelector(".modal:not([hidden])")) document.body.classList.remove("locked"); }
-$("#buzzOk").onclick = stopBuzz;
-document.addEventListener("visibilitychange", () => { if (!document.hidden) keepAwake(); });
 
 /* hours, ticker */
 function renderStatus() { const o = UT.isOpen(), s = $("#status"); s.classList.toggle("closed", !o); s.lastElementChild.textContent = o ? `Open until ${fmt(SHOP.closeMinutes)}` : `Closed, opens ${fmt(SHOP.openMinutes)}`; $("#hours").textContent = `Open daily ${fmt(SHOP.openMinutes)} to ${fmt(SHOP.closeMinutes)}`; $("#fHours").textContent = `Daily, ${fmt(SHOP.openMinutes)} to ${fmt(SHOP.closeMinutes)}`; }
@@ -222,7 +176,6 @@ function drawCart() {
       : L.payRef ? `<div class="paybox wait"><strong>Payment sent</strong><span>${esc(PY.label)} reference ${esc(L.payRef)}. We'll confirm it shortly.</span></div>`
       : `<div class="paybox"><strong>Pay ${peso(t.total)} with ${esc(PY.label)}</strong><span>${esc(`Send to ${PY.number} · ${PY.name}`)}</span><button class="chip" id="cpAcct" style="margin-top:8px">Copy number</button><div class="f" id="f-ref" style="margin:12px 0 0"><label for="payRef">Reference number from your ${esc(PY.label)} receipt</label><input id="payRef" type="text" inputmode="numeric" maxlength="40" autocomplete="off" placeholder="e.g. 1012 345 678901"><span class="err">Add the reference number so we can match your payment</span></div><button class="btn" id="sendRef" style="margin-top:8px;width:100%">I've paid · send reference</button></div>`;
     B.innerHTML = (t.id ? `<div class="track">${STATUS.map(([k, l], i) => `<div class="${st !== "cancelled" && i <= idx ? "on" : ""} ${i === idx && st !== "done" ? "now" : ""}">${l}</div>`).join("")}</div><div class="statusbig">${msg[0]}</div><p class="statussub">${msg[1]}</p>${payBox}` : `<div class="paybox"><strong>We couldn't reach the kitchen</strong><span>Your order was not sent. Please show this to our staff at the counter, or try again.</span></div>`)
-      + (t.id && ["new", "prep"].includes(st) ? (BUZ.on ? `<div class="buzzbox on"><strong>Buzzer is on</strong><small>Keep this page open. Your screen will stay on, and this phone will ring when your order is ready. ${/iPhone|iPad/.test(navigator.userAgent) ? "Turn your volume up." : ""}</small></div>` : `<div class="buzzbox"><strong>${dine ? "Want an alert when it's coming?" : "We'll buzz you when it's ready"}</strong><small>Tap once so this phone can ring. Then keep this page open.${!dine && normPhone(t.phone) ? " If you close it, we'll text you instead." : ""}</small><button class="btn gold" id="buzzBtn">Turn on buzzer</button></div>`) : "")
       + (t.id && L.stamped ? `<p class="statussub" style="margin:12px 0 0">You earned a stamp on your card.</p>` : t.id && SET.rewards.on && normPhone(t.phone) && (t.subtotal ?? t.total) >= SET.rewards.minSpend && st !== "cancelled" ? `<p class="statussub" style="margin:12px 0 0">You'll get a stamp once the kitchen starts your order.</p>` : "")
       + (t.id && st === "done" && !L.rated ? `<div class="rate"><strong>How was your food?</strong><div class="stars" id="stars">${[1, 2, 3, 4, 5].map((n) => `<button data-star="${n}" aria-label="${n} star${n > 1 ? "s" : ""}">★</button>`).join("")}</div><textarea id="rateC" maxlength="300" placeholder="Anything we should know? (optional)"></textarea><button class="btn" id="rateSend" style="margin-top:8px;width:100%" disabled>Send rating</button></div>` : t.id && L.rated ? `<p class="statussub" style="margin-top:12px">Thanks for rating us!</p>` : "")
       + `<div class="ticket" style="margin-top:14px"><h3>Uncle Tenders</h3><div class="tn">Order #${esc(t.no)}</div><div class="tl"><span>${esc(t.modeL)}</span><span>${esc(t.when)}</span></div><div class="tl"><span>${esc(t.name)}</span><span class="num">${esc(t.phone)}</span></div><hr>${t.lines.map((l) => `<div class="tl"><span data-notr>${l.qty}× ${esc(l.n)}</span><span class="num">${peso(l.t)}</span></div>${l.o.length ? `<p class="ts" data-notr>${l.o.map(esc).join("<br>")}</p>` : ""}`).join("")}<hr>${t.discount ? `<div class="tl"><span>Stamp card reward</span><span class="num">−${peso(t.discount)}</span></div>` : ""}<div class="tl big"><span>Total</span><span class="num">${peso(t.total)}</span></div><div class="tl"><span>Payment</span><span>${esc(t.payL)}${L.paid ? " · paid" : ""}</span></div>${t.note ? `<p class="ts" style="margin:6px 0 0">Note: ${esc(t.note)}</p>` : ""}</div>`;
@@ -231,7 +184,6 @@ function drawCart() {
     const sr = $("#sendRef"); if (sr) sr.onclick = async () => { const v = $("#payRef").value.trim(); $("#f-ref").classList.toggle("bad", v.length < 4); if (v.length < 4) return; sr.disabled = true; try { const r = await api(`orders/${t.id}/payref`, { method: "POST", body: { ref: v } }); T0.live = r; ls.set("track", T0); drawCart(); toast("Reference sent"); } catch (e) { sr.disabled = false; toast("Could not send. Show your receipt at the counter"); } };
     const rt = $("#retry"); if (rt) rt.onclick = () => { cart = t.cart || []; save(); T0 = null; view = "checkout"; drawCart(); };
     $("#addMore").onclick = () => { view = "cart"; closeM($("#drawer")); };
-    const bb = $("#buzzBtn"); if (bb) bb.onclick = buzzerOn;
     let stars = 0; const sb = $("#stars");
     if (sb) { sb.onclick = (e) => { const b = e.target.closest("[data-star]"); if (!b) return; stars = +b.dataset.star; sb.querySelectorAll("button").forEach((x) => x.classList.toggle("on", +x.dataset.star <= stars)); $("#rateSend").disabled = false; };
       $("#rateSend").onclick = async () => { $("#rateSend").disabled = true; try { T0.live = await api(`orders/${t.id}/feedback`, { method: "POST", body: { stars, comment: $("#rateC").value } }); ls.set("track", T0); drawCart(); toast("Salamat for the rating!"); } catch (e) { $("#rateSend").disabled = false; toast("Could not send. Try again"); } }; }
@@ -277,11 +229,9 @@ async function place() {
 }
 function startPoll() {
   clearInterval(poll); if (!T0 || !T0.id) return; $("#myOrder").hidden = false;
-  let beat = 0;
   const tick = async () => {
     if (document.hidden || !T0 || !T0.id) return;
-    try { const hb = beat++ % 4 === 0 ? (BUZ.on ? "?hb=2" : "?hb=1") : ""; const r = await api(`orders/${T0.id}${hb}`); const prev = T0.live && T0.live.status, prevPaid = T0.live && T0.live.paid, prevBuzz = (T0.live && T0.live.buzz) || 0; T0.live = r; ls.set("track", T0);
-      if (prev && prev !== "ready" && r.status === "ready") buzz(false); else if ((r.buzz || 0) > prevBuzz && r.status !== "done" && r.status !== "cancelled") buzz(true);
+    try { const r = await api(`orders/${T0.id}`); const prev = T0.live && T0.live.status, prevPaid = T0.live && T0.live.paid; T0.live = r; ls.set("track", T0);
       if (prev && prev !== r.status) toast("Order update: " + ((STATUS.find((s) => s[0] === r.status) || [0, "Cancelled"])[1]));
       else if (!prevPaid && r.paid) toast("Payment confirmed");
       if (isShown($("#drawer")) && view === "track") drawCart();

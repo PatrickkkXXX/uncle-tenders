@@ -470,12 +470,6 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
       <button class="btn" id="saveRewards">Save</button>
     </div>
     <div class="panel"><h3>Receipt printer</h3><div id="printSet"></div></div>
-    <div class="panel"><h3>Buzzer text messages</h3>
-      <p class="backend" style="margin-top:-4px">When a take-out order is ready, the customer's phone buzzes if their order page is open. If it's closed and they gave a number, the site can text them instead (about ₱0.50 per text with Semaphore).</p>
-      <p id="smsStatus" style="margin:0 0 10px"></p>
-      <div class="f"><label for="smsMode">Send a text when an order is ready</label><select id="smsMode"><option value="auto">Only if the customer's page is closed (saves money)</option><option value="always">Always, for every take-out order with a number</option><option value="off">Never</option></select></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><div class="f" style="margin:0;flex:1 1 160px"><label for="smsNum">Send a test text to</label><input id="smsNum" type="tel" inputmode="tel" placeholder="09XX XXX XXXX"></div><button class="btn sm ghost" id="smsTest">Send test</button></div>
-    </div>
     <div class="panel"><h3>Table QR codes</h3><p class="backend" style="margin:-4px 0 10px">Each code opens the menu with the table number filled in, and the Call staff button.</p><div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f" style="margin:0;flex:1 1 110px"><label for="nTables">Tables</label><input id="nTables" type="text" inputmode="numeric" value="10"></div><button class="btn sm" id="mkQR">Make QR codes</button></div></div>
     <div class="panel"><h3>Menu and photos</h3><p class="backend" style="margin:-4px 0 6px">Mark items sold out, or upload a real photo to replace the preview.</p><div id="mlist"></div></div>
   </div>

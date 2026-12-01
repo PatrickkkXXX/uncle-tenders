@@ -109,7 +109,7 @@ async function popular(today) {
 const DEFAULT_REWARDS = { on: true, needed: 10, minSpend: 150, value: 175 };
 async function getSettings() {
   const s = (await shop().get("settings", { type: "json" })) || {};
-  return { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {}, promo: s.promo || "", wait: s.wait || 0, rewards: { ...DEFAULT_REWARDS, ...(s.rewards || {}) }, sms: ["off", "auto", "always"].includes(s.sms) ? s.sms : "auto" };
+  return { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {}, promo: s.promo || "", wait: s.wait || 0, rewards: { ...DEFAULT_REWARDS, ...(s.rewards || {}) } };
 }
 const normPhone = (p) => { const d = String(p || "").replace(/[^\d]/g, ""); if (/^639\d{9}$/.test(d)) return "0" + d.slice(2); return /^09\d{9}$/.test(d) ? d : ""; };
 const hourOf = (t) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", hour: "numeric", hourCycle: "h23" }).format(new Date(t))) % 24;
@@ -139,7 +139,7 @@ const keyFor = (id) => {
   const m = /^(\d{4}-\d{2}-\d{2})_([0-9a-f-]{36})$/.exec(id || "");
   return m ? `${m[1]}/${m[2]}` : null;
 };
-const publicView = (o) => ({ id: o.id, no: o.no, status: o.status, paid: o.paid, payRef: o.payRef || "", pay: o.pay, total: o.total, discount: o.discount || 0, stamped: !!o.stamped, rated: !!o.rating, buzz: o.buzz || 0 });
+const publicView = (o) => ({ id: o.id, no: o.no, status: o.status, paid: o.paid, payRef: o.payRef || "", pay: o.pay, total: o.total, discount: o.discount || 0, stamped: !!o.stamped, rated: !!o.rating });
 
 async function nextNumber(day) {
   const st = orders(), key = `count/${day}`;
@@ -239,24 +239,6 @@ async function createOrder(req) {
 
 
 
-// ---------------- "order ready" text message (Semaphore) ----------------
-// Sent only for take-out orders with a mobile number, and in "auto" mode only when the customer's order page isn't open.
-async function sendSms(number, message) {
-  const key = env("SEMAPHORE_KEY");
-  if (!key) return "no_key";
-  const body = new URLSearchParams({ apikey: key, number, message });
-  const sender = env("SEMAPHORE_SENDER"); if (sender) body.set("sendername", sender);
-  try { const r = await fetch("https://api.semaphore.co/api/v4/messages", { method: "POST", body }); return r.ok ? "sent" : "failed"; } catch (e) { return "failed"; }
-}
-async function readyText(req, o, force) {
-  const sets = await getSettings();
-  if (!env("SEMAPHORE_KEY") || sets.sms === "off" || o.mode !== "takeout") return null;
-  const p = normPhone(o.phone); if (!p) return null;
-  if (sets.sms === "auto") { const seen = await orders().get(`seen/${o.id}`, { type: "json" }); if (seen && Date.now() - seen.at < 35000) return "page_open"; }
-  if (o.smsAt && !force) return null;
-  const menu = await getMenu(req);
-  return sendSms(p, `${menu.shop.name || "Uncle Tenders"}: Order #${o.no} is ready! Please get it at the counter. Salamat!`);
-}
 
 // ---------------- customers & stamp card ----------------
 async function customerApply(o, sign, rw) {
@@ -483,8 +465,6 @@ export default async (req) => {
       const o = await st.get(key, { type: "json" });
       if (!o) return bad("not_found", 404);
       if (!parts[2] && method === "GET") {
-        const hb = url.searchParams.get("hb");
-        if (hb && ["new", "prep", "ready"].includes(o.status)) await st.setJSON(`seen/${o.id}`, { at: Date.now(), buzzer: hb === "2" });
         return json(publicView(o));
       }
       if (parts[2] === "feedback" && method === "POST") {
@@ -517,27 +497,13 @@ export default async (req) => {
         await new Promise((r) => setTimeout(r, 1200));
         return bad("unauthorized", 401);
       }
-      if (parts[1] === "check") return json({ ok: true, sms: !!env("SEMAPHORE_KEY") });
-      if (parts[1] === "sms-test" && method === "POST") {
-        const b = await req.json().catch(() => ({})); const p = normPhone(b.phone);
-        if (!p) return bad("phone");
-        return json({ result: await sendSms(p, "Uncle Tenders: this is a test text from your kitchen page.") });
-      }
-      if (parts[1] === "orders" && parts[2] && parts[3] === "buzz" && method === "POST") {
-        const key = keyFor(parts[2]); if (!key) return bad("not_found", 404);
-        const st = orders(); const o = await st.get(key, { type: "json" }); if (!o) return bad("not_found", 404);
-        o.buzz = (o.buzz || 0) + 1; o.updated = Date.now();
-        const r = await readyText(req, o, true); if (r) { o.sms = r; if (r === "sent") o.smsAt = Date.now(); }
-        await st.setJSON(key, o);
-        return json(o);
-      }
+      if (parts[1] === "check") return json({ ok: true });
 
       if (parts[1] === "orders" && !parts[2] && method === "GET") {
         const q = url.searchParams.get("day") || "";
         const day = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : manilaDay();
         const list = await listDay(day);
         list.sort((a, b) => b.at - a.at);
-        await Promise.all(list.filter((o) => ["new", "prep", "ready"].includes(o.status)).map(async (o) => { const s = await orders().get(`seen/${o.id}`, { type: "json" }); if (s) { o.seenAt = s.at; o.buzzerOn = !!s.buzzer; } }));
         const rq = await shop().get(`requests/${day}`, { type: "json" });
         return json({ day, orders: list, requests: ((rq && rq.list) || []).filter((r) => !r.done) });
       }
@@ -580,7 +546,6 @@ export default async (req) => {
         }
         if (rewardBack) { try { await giveRewardBack(o); } catch (e) { console.error("reward", e); } }
         if (key.slice(0, 10) !== manilaDay()) await st.delete(`summary/${key.slice(0, 10)}`);
-        if (becameReady) { const r = await readyText(req, o, false); if (r) { o.sms = r; if (r === "sent") o.smsAt = Date.now(); await st.setJSON(key, o); } }
         if (stockMove < 0) await st.setJSON(key, o);
         return json(o);
       }
@@ -737,7 +702,6 @@ export default async (req) => {
         const s = await getSettings();
         if (typeof b.accepting === "boolean") s.accepting = b.accepting;
         if (typeof b.promo === "string") s.promo = str(b.promo, 140);
-        if (["off", "auto", "always"].includes(b.sms)) s.sms = b.sms;
         if (b.wait !== undefined) s.wait = Math.max(0, Math.min(180, parseInt(b.wait) || 0));
         if (b.rewards && typeof b.rewards === "object") {
           const r = b.rewards, n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : d; };
