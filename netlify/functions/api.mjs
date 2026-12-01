@@ -379,7 +379,13 @@ async function addLog(entries) {
     const cur = await st.getWithMetadata("stocklog", { type: "json" });
     const log = [...entries, ...((cur && cur.data && cur.data.log) || [])].slice(0, 300);
     const res = cur ? await st.setJSON("stocklog", { log }, { onlyIfMatch: cur.etag }) : await st.setJSON("stocklog", { log }, { onlyIfNew: true });
-    if (res.modified) return;
+    if (res.modified) break;
+  }
+  // Full history per month (the list above only keeps the latest 300 for the Stock tab), used for the monthly download.
+  const byMonth = {};
+  for (const e of entries) { const m = manilaDay(e.at).slice(0, 7); (byMonth[m] = byMonth[m] || []).push(e); }
+  for (const [m, list] of Object.entries(byMonth)) {
+    try { await casJSON(st, `stockmonth/${m}`, (d) => { d.log.push(...list); }, { log: [] }); } catch (e) { console.error("stocklog month", e); }
   }
 }
 function usageFor(order, menu, inv) {
@@ -580,6 +586,34 @@ export default async (req) => {
         exCur.forEach((e) => (exByCat[e.cat] = (exByCat[e.cat] || 0) + e.amt));
         const tot = (arr) => arr.reduce((a, s) => ({ orders: a.orders + s.orders, sales: a.sales + s.sales, cancelled: a.cancelled + s.cancelled }), { orders: 0, sales: 0, cancelled: 0 });
         return json({ from, to, days: days.map((d, i) => ({ day: d, ...cur[i] })), prev: { from: pFrom, to: pTo, ...tot(prev), expenses: sumEx(expensesInRange(ex, pFrom, pTo)) }, expenses: { total: sumEx(exCur), byCat: exByCat }, feedback: { count: fb.length, avg: fb.length ? fb.reduce((a, f) => a + f.stars, 0) / fb.length : 0, recent: fb.slice(0, 20) }, newCustomers });
+      }
+
+      // ----- monthly downloads -----
+      if (parts[1] === "orders-range" && method === "GET") {
+        const today = manilaDay();
+        let from = url.searchParams.get("from") || today, to = url.searchParams.get("to") || today;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return bad("dates");
+        if (to > today) to = today;
+        if (from > to) return json({ from, to, orders: [] });
+        const span = daysBetween(from, to) + 1;
+        if (span > 31) return bad("range_too_long");
+        const all = (await Promise.all(Array.from({ length: span }, (_, i) => listDay(addDays(from, i))))).flat();
+        all.sort((a, b) => a.at - b.at);
+        return json({ from, to, orders: all });
+      }
+      if (parts[1] === "stock-month" && method === "GET") {
+        const m = url.searchParams.get("m") || "";
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) return bad("month");
+        const now = manilaDay().slice(0, 7);
+        if (m > now) return bad("month");
+        const st = shop();
+        const later = [];
+        for (let k = m; k < now; ) { const d = new Date(k + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); k = d.toISOString().slice(0, 7); later.push(k); if (later.length > 36) break; }
+        const [inv, cur, ...rest] = await Promise.all([getInventory(req), st.get(`stockmonth/${m}`, { type: "json" }), ...later.map((k) => st.get(`stockmonth/${k}`, { type: "json" }))]);
+        const after = {};
+        for (const d of rest) for (const e of (d && d.log) || []) after[e.ing] = Math.round(((after[e.ing] || 0) + e.delta) * 100) / 100;
+        const ex = ((await st.get("expenses", { type: "json" })) || { list: [] }).list.filter((e) => e.date.startsWith(m) && /^Restock: /.test(e.desc));
+        return json({ month: m, current: m === now, inv: inv.data, log: (cur && cur.log) || [], after, restockCosts: ex });
       }
 
       if (parts[1] === "customers" && method === "GET") {

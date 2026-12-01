@@ -34,6 +34,12 @@ Originally everything was in `menu.json`: prices, item names, flavors, dips, ope
 - `netlify/functions/api.mjs` — order storage and passcode check
 - `img/` — food photos; `qr.js` — QR code maker (MIT licence, Kazuhiko Arase)
 
+## Monthly downloads (Excel)
+On the kitchen page, **Sales**, **Expenses** and **Stock** each have a **Download month (Excel)** button. Pick the month and an .xlsx file downloads (on iPad, choose "Save to Files").
+- Sales: summary, each day, items sold, and every order.
+- Expenses: every expense for the month, totals by category, and bills not paid yet.
+- Stock: start and end amount for each item, restocks, what orders used, waste, and every change. Stock history for this file is saved from the day this update went live.
+
 ## Printing receipts (iPad)
 1. Install the free **Bluefy** browser from the App Store.
 2. Open `https://<your-site>/kitchen/` in Bluefy and log in.

@@ -184,4 +184,37 @@ $("#usageBody").addEventListener("click", async (e) => {
     catch (err) { b.disabled = false; toast("Could not save"); }
   }
 });
+/* ---------- monthly Excel download ---------- */
+$("#stockDl").onclick = async () => {
+  const ym = await XL.pickMonth("Download stock", "Each item's start and end amount, restocks, what orders used, waste, and every stock change in the month.");
+  if (ym) XL.busy($("#stockDl"), () => stockFile(ym));
+};
+async function stockFile(ym) {
+  const D = await window.KITCHEN.call(`admin/stock-month?m=${ym}`);
+  const b = (v) => ({ v, b: true }), m = (v) => ({ v: v || 0, m: true });
+  /* show grams as kg and ml as litres in the spreadsheet */
+  const conv = (unit) => (unit === "g" ? ["kg", 1000] : unit === "ml" ? ["L", 1000] : [unit, 1]);
+  const num = (q, unit) => Math.round((q / conv(unit)[1]) * 1000) / 1000;
+  const kind = (r) => (/^Restock/.test(r) ? "restock" : /^Count/.test(r) ? "count" : /^Waste/.test(r) ? "waste" : /^(Order|Cancelled) #/.test(r) ? "orders" : "other");
+  const items = [...D.inv.items], known = new Set(items.map((i) => i.id));
+  for (const e of D.log) if (!known.has(e.ing)) { known.add(e.ing); items.push({ id: e.ing, name: e.ing + " (removed)", group: "Other", unit: "pcs", qty: 0, low: 0, gone: true }); }
+  const costBy = {}; for (const e of D.restockCosts || []) { const n = e.desc.replace(/^Restock: /, ""); costBy[n] = (costBy[n] || 0) + e.amt; }
+  const grp = (g) => { const i = ORDER.indexOf(g); return i < 0 ? 99 : i; };
+  items.sort((a, c) => grp(a.group) - grp(c.group) || a.name.localeCompare(c.name));
+  const rows = [["Item", "Group", "Unit", "Start of month", "Restocked", "Used by orders", "Waste / used", "Count corrections", D.current ? "Now" : "End of month", "Low level", "Status now", "Restock cost"].map(b)];
+  for (const it of items) {
+    const mine = D.log.filter((e) => e.ing === it.id), sum = { restock: 0, count: 0, waste: 0, orders: 0, other: 0 };
+    mine.forEach((e) => (sum[kind(e.reason)] += e.delta));
+    const end = it.gone ? 0 : it.qty - (D.after[it.id] || 0), start = end - mine.reduce((a, e) => a + e.delta, 0);
+    const u = it.unit, st = it.gone ? "" : it.tracked === false ? "Not counted yet" : it.qty <= 0 ? "Out" : it.qty <= it.low ? "Low" : "OK";
+    rows.push([it.name, it.group || "", conv(u)[0], num(start, u), num(sum.restock, u), num(-sum.orders, u), num(-sum.waste, u), num(sum.count + sum.other, u), num(end, u), num(it.low || 0, u), st, costBy[it.name] ? m(costBy[it.name]) : ""]);
+  }
+  rows.push([], ["Start and end amounts are worked out from the stock changes saved since the monthly download was added."], ["Used by orders is what was taken when orders were started, minus what came back from cancelled orders."]);
+  const moves = [["Date", "Time", "Item", "Change", "Unit", "Reason"].map(b), ...[...D.log].sort((a, c) => a.at - c.at).map((e) => { const it = items.find((x) => x.id === e.ing) || { name: e.ing, unit: "pcs" }; return [UT.dayKey(e.at), UT.clock(e.at), it.name, num(e.delta, it.unit), conv(it.unit)[0], e.reason]; })];
+  if (moves.length === 1) moves.push(["No stock changes saved for this month."]);
+  await XL.download(`uncle-tenders-stock-${ym}.xlsx`, [
+    { name: "Stock " + XL.monthName(ym), widths: [26, 12, 6, 14, 11, 14, 13, 16, 13, 10, 15, 13], rows, freeze: 1 },
+    { name: "All changes", widths: [12, 9, 26, 10, 6, 30], rows: moves, freeze: 1 },
+  ]);
+}
 })();

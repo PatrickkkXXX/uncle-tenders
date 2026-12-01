@@ -60,4 +60,27 @@ $("#expBody").addEventListener("click", async (e) => {
     try { const r = await K.call(`admin/expenses/${encodeURIComponent(b.dataset.del)}`, { method: "DELETE" }); LIST = r.list; render(); K.toast("Deleted"); } catch (err) { K.toast("Could not delete"); }
   }
 });
+/* ---------- monthly Excel download ---------- */
+$("#expDl").onclick = async () => {
+  const ym = await XL.pickMonth("Download expenses", "Every expense and bill for the month, totals by category, and all bills not paid yet.");
+  if (ym) XL.busy($("#expDl"), async () => { await load(); await expFile(ym); });
+};
+async function expFile(ym) {
+  const b = (v) => ({ v, b: true }), m = (v) => ({ v: v || 0, m: true }), bm = (v) => ({ v: v || 0, m: true, b: true });
+  const day = (t) => (t ? UT.dayKey(t) : "");
+  const mon = LIST.filter((e) => e.date.startsWith(ym)).sort((a, c) => a.date.localeCompare(c.date));
+  const tot = mon.reduce((a, e) => a + e.amt, 0), paid = mon.filter((e) => e.status === "paid").reduce((a, e) => a + e.amt, 0);
+  const rows = [["Date", "What for", "Category", "Amount", "Status", "Due date", "Paid on", "Repeats monthly"].map(b),
+    ...mon.map((e) => [e.date, e.desc, e.cat, m(e.amt), e.status === "paid" ? "Paid" : "Not paid", e.due || "", e.status === "paid" ? day(e.paidAt) : "", e.repeat ? "Yes" : ""]),
+    [], [b("Total"), "", "", bm(tot)], ["Paid", "", "", m(paid)], ["Not paid yet", "", "", m(tot - paid)]];
+  const byCat = {}; mon.forEach((e) => (byCat[e.cat] = (byCat[e.cat] || 0) + e.amt));
+  const cats = [["Category", "Total", "Share of month"].map(b), ...Object.entries(byCat).sort((a, c) => c[1] - a[1]).map(([c, v]) => [c, m(v), `${tot ? Math.round((v / tot) * 100) : 0}%`]), [b("Total"), bm(tot), ""]];
+  const unpaid = LIST.filter((e) => e.status === "unpaid").sort((a, c) => (a.due || a.date).localeCompare(c.due || c.date));
+  const bills = [["Due date", "What for", "Category", "Amount", "Repeats monthly"].map(b), ...unpaid.map((e) => [e.due || e.date, e.desc, e.cat, m(e.amt), e.repeat ? "Yes" : ""]), [b("Total"), "", "", bm(unpaid.reduce((a, e) => a + e.amt, 0))]];
+  await XL.download(`uncle-tenders-expenses-${ym}.xlsx`, [
+    { name: XL.monthName(ym), widths: [12, 36, 16, 13, 10, 12, 12, 15], rows, freeze: 1 },
+    { name: "By category", widths: [20, 14, 15], rows: cats, freeze: 1 },
+    { name: "Bills not paid", widths: [12, 36, 16, 13, 15], rows: bills, freeze: 1 },
+  ]);
+}
 })();

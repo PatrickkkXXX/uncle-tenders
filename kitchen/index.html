@@ -408,7 +408,7 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
 
 <!-- SALES -->
 <div class="ownwrap" id="salesView" data-view="sales" hidden>
-  <div class="ohead"><div><h1>Sales</h1><div class="backend" id="salesSub"></div></div><div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="csvBtn">Download CSV</button><button class="btn ghost" id="printBtn">Print</button></div></div>
+  <div class="ohead"><div><h1>Sales</h1><div class="backend" id="salesSub"></div></div><div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="csvBtn">Download month (Excel)</button><button class="btn ghost" id="printBtn">Print</button></div></div>
   <div class="rng" id="rng">
     <button class="chip" data-r="today" aria-pressed="true">Today</button><button class="chip" data-r="yesterday" aria-pressed="false">Yesterday</button><button class="chip" data-r="7" aria-pressed="false">Last 7 days</button><button class="chip" data-r="30" aria-pressed="false">Last 30 days</button><button class="chip" data-r="month" aria-pressed="false">This month</button><button class="chip" data-r="lastmonth" aria-pressed="false">Last month</button>
     <span style="display:inline-flex;gap:6px;align-items:center"><input type="date" id="sFrom" aria-label="From"> to <input type="date" id="sTo" aria-label="To"><button class="btn sm" id="sGo">Show</button></span>
@@ -424,7 +424,7 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
 
 <!-- EXPENSES -->
 <div class="ownwrap" id="expView" data-view="expenses" hidden>
-  <div class="ohead"><div><h1>Expenses</h1><div class="backend">Costs and bills. Restocks with a cost are added here automatically.</div></div></div>
+  <div class="ohead"><div><h1>Expenses</h1><div class="backend">Costs and bills. Restocks with a cost are added here automatically.</div></div><button class="btn ghost" id="expDl">Download month (Excel)</button></div>
   <div id="expBody"><p class="backend">Loading…</p></div>
 </div>
 
@@ -432,7 +432,7 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
 <div class="ownwrap" id="stockView" data-view="stock" hidden>
   <div class="ohead">
     <div><h1>Stock</h1><div class="backend">Used up automatically when you tap Start preparing, and put back if a started order is cancelled.</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="refreshStock">Refresh</button><button class="btn" id="addItem">Add stock item</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="stockDl">Download month (Excel)</button><button class="btn ghost" id="refreshStock">Refresh</button><button class="btn" id="addItem">Add stock item</button></div>
   </div>
   <div id="sampleNote"></div>
   <div class="stats" id="stockStats"></div>
@@ -480,6 +480,7 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
 <div class="toast" id="toast" role="status"></div>
 <script src="/common.js"></script>
 <script src="/qr.js"></script>
+<script src="/kitchen/xlsx.js"></script>
 <script src="/kitchen/kitchen.js"></script>
 <script src="/kitchen/stock.js"></script>
 <script src="/kitchen/sales.js"></script>
