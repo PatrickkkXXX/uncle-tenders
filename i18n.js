@@ -40,7 +40,10 @@
     "That reward isn't available anymore.": "Hindi na available ang reward na iyan.", "Online ordering is paused. Please order at the counter.": "Naka-pause ang online order. Sa counter po mag-order.", "Something in your order just sold out. Please check your order.": "May naubos sa order mo. Pakitingnan ulit.", "Please add your table number.": "Pakilagay ang table number.", "Please add your name.": "Pakilagay ang pangalan mo.", "Please check your mobile number.": "Pakitingnan ang mobile number mo.", "Payment confirmed": "Kumpirmado ang bayad",
     "Your mobile number": "Mobile number mo", "Show my stamps": "Ipakita ang stamps ko", "Check another number": "Ibang numero", "Could not load your card": "Hindi ma-load ang card mo",
     "Got it! A staff member is coming.": "Sige po! Papunta na ang staff.", "Could not send. Please wave at our staff": "Hindi naipadala. Kumaway na lang po sa staff",
-    "The menu could not load": "Hindi ma-load ang menu", "Check your connection and refresh the page.": "Tingnan ang internet at i-refresh ang page.",
+    "The menu could not load": "Hindi ma-load ang menu",
+    "Buzzer is on": "Naka-on ang buzzer", "Want an alert when it's coming?": "Gusto mo ng alert kapag papunta na?", "We'll buzz you when it's ready": "Bu-buzz-in ka namin kapag handa na", "Turn on buzzer": "I-on ang buzzer",
+    "Buzzer on. We'll ring this phone when it's ready": "Naka-on ang buzzer. Tutunog ang phone mo kapag handa na", "We're calling you!": "Tinatawag ka namin!", "Your food is coming!": "Papunta na ang pagkain mo!", "Your order is ready!": "Handa na ang order mo!",
+    "Our staff is bringing it to your table.": "Dinadala na ng staff sa mesa mo.", "Please get it at the counter.": "Pakikuha po sa counter.", "Got it": "Sige", "Check your connection and refresh the page.": "Tingnan ang internet at i-refresh ang page.",
   };
   const RX = [
     [/^Open until (.+)$/, "Bukas hanggang $1"], [/^Closed, opens (.+)$/, "Sarado, magbubukas ng $1"], [/^Open daily (.+) to (.+)$/, "Bukas araw-araw, $1 hanggang $2"], [/^Daily, (.+) to (.+)$/, "Araw-araw, $1 hanggang $2"],
@@ -55,7 +58,9 @@
     [/^(.+) reference (.+)\. We'll confirm it shortly\.$/, "$1 reference $2. Kukumpirmahin namin agad."], [/^Pay (₱[\d,]+) with (.+)$/, "Magbayad ng $1 sa $2"], [/^Send to (.+)$/, "Ipadala sa $1"], [/^Reference number from your (.+) receipt$/, "Reference number mula sa $1 receipt mo"],
     [/^Note: (.*)$/, "Paalala: $1"], [/^Order update: (.+)$/, (m, s) => "Update sa order: " + (EX[s] || s)],
     [/^Get a stamp for every order of (₱[\d,]+) or more\. Collect (\d+) stamps and get (₱[\d,]+) off your next order\.$/, "May stamp sa bawat order na $1 pataas. Kumpletuhin ang $2 stamps para sa $3 na bawas sa susunod mong order."],
-    [/^(\d+) of (\d+) stamps$/, "$1 sa $2 stamps"], [/^You have (\d+) rewards? worth (₱[\d,]+) off each\. Use it at checkout with this number\.$/, "May $1 reward ka na tig-$2 ang bawas. Gamitin sa checkout gamit ang numerong ito."],
+    [/^(\d+) of (\d+) stamps$/, "$1 sa $2 stamps"],
+    [/^Keep this page open\. Your screen will stay on, and this phone will ring when your order is ready\.( Turn your volume up\.)?$/, (m, v) => "Huwag isara ang page na ito. Mananatiling bukas ang screen, at tutunog ang phone mo kapag handa na ang order." + (v ? " Lakasan ang volume." : "")],
+    [/^Tap once so this phone can ring\. Then keep this page open\.( If you close it, we'll text you instead\.)?$/, (m, x) => "I-tap nang isang beses para makatunog ang phone. Tapos huwag isara ang page na ito." + (x ? " Kapag isinara mo, ite-text ka na lang namin." : "")], [/^You have (\d+) rewards? worth (₱[\d,]+) off each\. Use it at checkout with this number\.$/, "May $1 reward ka na tig-$2 ang bawas. Gamitin sa checkout gamit ang numerong ito."],
     [/^(\d+) more stamps? to get (₱[\d,]+) off\.$/, "$1 pang stamp para sa $2 na bawas."], [/^Stamps are added when the kitchen starts an order of (₱[\d,]+) or more placed with this number\.$/, "Nadadagdag ang stamp kapag sinimulan ng kusina ang order na $1 pataas gamit ang numerong ito."],
   ];
   function tr(s) {

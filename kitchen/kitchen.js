@@ -11,7 +11,7 @@ const M = UT.menu.items, byId = UT.byId;
 let PASS = ss.get(), ORD = [], SET = { accepting: true, soldOut: {}, photos: {} }, seen = null, audio = null, timer = null, DAY = dayKey(Date.now());
 
 async function login(p) {
-  try { await api("admin/check", { pass: p }); return "ok"; }
+  try { const r = await api("admin/check", { pass: p }); window.SMS_READY = !!(r && r.sms); return "ok"; }
   catch (e) { return e.code === "setup" ? "setup" : e.status === 401 ? "bad" : "down"; }
 }
 $("#gateForm").onsubmit = async (e) => {
@@ -80,7 +80,7 @@ async function loadOrders() {
     const r = await api(`admin/orders?day=${encodeURIComponent(DAY)}`, { pass: PASS });
     const list = r.orders || [];
     const isToday = DAY === dayKey(Date.now());
-    if (seen && isToday) { const fresh = list.filter((o) => !seen.has(o.id)); if (fresh.length) { toast(`New order #${fresh[0].no}${fresh[0].table ? " · table " + fresh[0].table : ""}`); beep(); } }
+    if (seen && isToday) { const fresh = list.filter((o) => !seen.has(o.id)); if (fresh.length) { toast(`New order #${fresh[0].no}${fresh[0].table ? " · table " + fresh[0].table : ""}`); beep(); if (window.PRINT && window.PRINT.autoSlipOk()) for (const o of fresh.slice().reverse()) await window.PRINT.slip(o); } }
     const prev = seen; seen = new Set(list.map((o) => o.id)); ORD = list;
     if (DAY === dayKey(Date.now())) renderReqs(r.requests); else renderReqs([]);
     lastOk = Date.now(); $("#sync").textContent = "Live · checked just now"; $("#banner").innerHTML = "";
@@ -95,6 +95,8 @@ function beep() { if (!audio || !$("#sound").checked) return; try { const o = au
 $("#sound").onchange = (e) => { if (e.target.checked && !audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); beep(); } catch (err) {} } };
 $("#day").onchange = (e) => { DAY = e.target.value || dayKey(Date.now()); seen = null; $("#dayTitle").textContent = DAY === dayKey(Date.now()) ? "Today's orders" : `Orders for ${DAY}`; loadOrders(); };
 $("#saveOrdering").onclick = async () => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { wait: $("#waitIn").value, promo: $("#promoIn").value } }); renderSide(); toast("Saved. Customers see it on their next refresh"); } catch (e) { toast("Could not save"); } };
+$("#smsMode").onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { sms: e.target.value } }); toast("Saved"); } catch (err) { toast("Could not save"); } };
+$("#smsTest").onclick = async () => { const n = $("#smsNum").value; try { const r = await api("admin/sms-test", { method: "POST", pass: PASS, body: { phone: n } }); toast({ sent: "Test text sent", no_key: "Text messages aren't set up yet", failed: "Semaphore didn't accept it. Check the API key and credits" }[r.result] || "Done"); } catch (e) { toast(e.code === "phone" ? "Enter an 11-digit mobile number" : "Could not send"); } };
 $("#saveRewards").onclick = async () => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { rewards: { on: $("#rwOn").checked, needed: $("#rwNeed").value, minSpend: $("#rwMin").value, value: $("#rwVal").value } } }); renderSide(); toast("Stamp card saved"); } catch (e) { toast("Could not save"); } };
 $("#accepting").onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { accepting: e.target.checked } }); toast(e.target.checked ? "Taking online orders" : "Online orders paused"); } catch (err) { toast("Could not save"); e.target.checked = !e.target.checked; } };
 
@@ -118,18 +120,35 @@ function ocard(o, isNew) {
   <div><strong>${esc(o.name)}</strong>${tel ? ` · <a href="tel:${esc(tel)}">${esc(o.phone)}</a>` : ""}</div>
   <ul>${(o.lines || []).map((l) => `<li><strong>${esc(l.qty)}× ${esc(l.n)}</strong>${(l.o || []).length ? `<small>${l.o.map(esc).join("<br>")}</small>` : ""}</li>`).join("")}</ul>
   ${o.note ? `<div class="m">Note: ${esc(o.note)}</div>` : ""}
+  ${["new", "prep", "ready"].includes(o.status) ? `<div class="m">${o.seenAt && Date.now() - o.seenAt < 45000 ? (o.buzzerOn ? "Customer's buzzer is on" : "Customer's page is open") : "Customer's page is closed"}${o.sms === "sent" ? " · text sent" : o.sms === "failed" ? " · text failed" : ""}</div>` : ""}
   ${o.discount ? `<div class="refbox">Stamp card reward −${peso(o.discount)}. Ask to see the number ${esc(o.phone)} before serving.</div>` : ""}
   ${o.rating ? `<div class="m">Rated ${"★".repeat(o.rating.stars)}${"☆".repeat(5 - o.rating.stars)}${o.rating.comment ? ` · “${esc(o.rating.comment)}”` : ""}</div>` : ""}
-  <div>${esc(o.payL)} · <span class="${o.paid ? "paid" : "unpaid"}">${o.paid ? "Paid" : o.payRef ? "Check payment" : "Not paid"}</span>${o.status === "cancelled" ? " · Cancelled" : ""}</div>
+  <div>${esc(o.payL)} · <span class="${o.paid ? "paid" : "unpaid"}">${o.paid ? "Paid" + (o.paidVia ? " · " + esc({ cash: "cash", card: "card", gcash: "GCash", maya: "Maya" }[o.paidVia] || o.paidVia) : "") + (o.paidVia === "cash" && o.change ? ` (change ${peso(o.change)})` : "") : o.payRef ? "Check payment" : "Not paid"}</span>${o.status === "cancelled" ? " · Cancelled" : ""}</div>
   ${o.payRef && !o.paid ? `<div class="refbox">Ref no. <strong>${esc(o.payRef)}</strong>. Match it in your ${esc(o.payL)} app, then mark paid.</div>` : ""}
-  <div class="acts">${nx ? `<button class="btn" data-st="${nx[0]}" data-o="${esc(o.id)}">${nx[1]}</button>` : ""}<button class="btn ghost" data-paid="${esc(o.id)}" style="background:#fff;color:#231511">${o.paid ? "Mark unpaid" : "Mark paid"}</button>${o.status === "new" ? `<button class="btn ghost" data-st="cancelled" data-o="${esc(o.id)}" style="background:#fff;color:#a3170f">Cancel</button>` : ""}</div></div>`;
+  <div class="acts">${nx ? `<button class="btn" data-st="${nx[0]}" data-o="${esc(o.id)}">${nx[1]}</button>` : ""}${o.status === "ready" ? `<button class="btn gold" data-buzz="${esc(o.id)}">Buzz again</button>` : ""}<button class="btn ghost" data-paid="${esc(o.id)}" style="background:#fff;color:#231511">${o.paid ? "Mark unpaid" : "Take payment"}</button><button class="btn ghost" data-rcpt="${esc(o.id)}" style="background:#fff;color:#231511">Receipt</button><button class="btn ghost" data-slip="${esc(o.id)}" style="background:#fff;color:#231511">Slip</button>${o.status === "new" ? `<button class="btn ghost" data-st="cancelled" data-o="${esc(o.id)}" style="background:#fff;color:#a3170f">Cancel</button>` : ""}</div></div>`;
 }
 $("#rail").addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b) return; b.disabled = true;
   try {
     let id, body;
+    if (b.dataset.buzz) { const u = await api(`admin/orders/${encodeURIComponent(b.dataset.buzz)}/buzz`, { method: "POST", pass: PASS }); ORD = ORD.map((x) => (x.id === u.id ? { ...x, ...u } : x)); render(seen); toast(u.sms === "sent" ? "Buzzed and texted the customer" : "Buzzed the customer's phone"); return; }
     if (b.dataset.st) { id = b.dataset.o; body = { status: b.dataset.st }; }
-    else if (b.dataset.paid) { id = b.dataset.paid; const o = ORD.find((x) => x.id === id); body = { paid: !o.paid }; }
+    else if (b.dataset.paid) {
+      id = b.dataset.paid; const o = ORD.find((x) => x.id === id);
+      if (o.paid) body = { paid: false };
+      else {
+        const r = window.PRINT ? await window.PRINT.pay(o) : { paidVia: "cash" };
+        if (!r) { b.disabled = false; return; }
+        body = { paid: true, paidVia: r.paidVia, cashIn: r.cashIn, change: r.change, payNote: r.payNote };
+        const upd = await api(`admin/orders/${encodeURIComponent(id)}`, { method: "PATCH", pass: PASS, body });
+        ORD = ORD.map((x) => (x.id === id ? upd : x)); render(seen);
+        toast(r.paidVia === "cash" && r.change > 0 ? `Paid. Change: ${peso(r.change)}` : "Marked paid");
+        if (r.print) window.PRINT.receipt(upd, { kick: r.kick }); else if (r.kick) window.PRINT.kick();
+        return;
+      }
+    }
+    else if (b.dataset.rcpt) { const o = ORD.find((x) => x.id === b.dataset.rcpt); b.disabled = false; if (o && window.PRINT) window.PRINT.receipt(o); return; }
+    else if (b.dataset.slip) { const o = ORD.find((x) => x.id === b.dataset.slip); b.disabled = false; if (o && window.PRINT) window.PRINT.slip(o); return; }
     else return;
     const upd = await api(`admin/orders/${encodeURIComponent(id)}`, { method: "PATCH", pass: PASS, body });
     ORD = ORD.map((x) => (x.id === id ? upd : x)); render(seen);
@@ -142,6 +161,8 @@ function renderSide() {
   if (document.activeElement !== $("#waitIn")) $("#waitIn").value = SET.wait || "";
   if (document.activeElement !== $("#promoIn")) $("#promoIn").value = SET.promo || "";
   const rw = SET.rewards || {}; $("#rwOn").checked = rw.on !== false;
+  $("#smsMode").value = SET.sms || "auto";
+  $("#smsStatus").innerHTML = window.SMS_READY ? '<span class="chipst ok">Text messages are set up</span>' : '<span class="chipst low">Not set up yet</span> Add your Semaphore API key in Netlify as <code>SEMAPHORE_KEY</code> (see README).';
   for (const [id, k] of [["#rwNeed", "needed"], ["#rwMin", "minSpend"], ["#rwVal", "value"]]) if (document.activeElement !== $(id)) $(id).value = rw[k] ?? "";
   $("#mlist").innerHTML = M.map((m) => `<div class="mrow"><div class="th">${pic(m, SET.photos)}</div><div><strong>${esc(/^[RCB]\d$/.test(m.id) ? m.id + " " : "")}${esc(m.n)}</strong><br><label class="up">Upload photo<input type="file" accept="image/*" data-photo="${m.id}"></label>${SET.photos && SET.photos[m.id] ? ` · <button class="linkb" data-unphoto="${m.id}" style="font-size:13px">Remove</button>` : ""}</div><label class="sw"><input type="checkbox" data-sold="${m.id}" ${SET.soldOut[m.id] ? "checked" : ""}> Sold out</label>${(SET.autoSoldOut || {})[m.id] ? '<span class="chipst out" style="grid-column:2/-1;justify-self:start">Out of stock, hidden from customers until you restock</span>' : ""}</div>`).join("");
 }

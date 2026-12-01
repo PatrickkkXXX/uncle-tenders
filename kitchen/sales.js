@@ -38,6 +38,7 @@ function render() {
   const T = days.reduce((a, d) => { a.orders += d.orders; a.sales += d.sales; a.cancelled += d.cancelled; a.discount += d.discount; a.unpaid += d.unpaid; return a; }, { orders: 0, sales: 0, cancelled: 0, discount: 0, unpaid: 0 });
   const profit = T.sales - D.expenses.total, prevProfit = D.prev.sales - D.prev.expenses;
   const avg = T.orders ? T.sales / T.orders : 0, prevAvg = D.prev.orders ? D.prev.sales / D.prev.orders : 0;
+  const via = {}; days.forEach((d) => Object.entries(d.via || {}).forEach(([k, v]) => (via[k] = (via[k] || 0) + v)));
   const pay = {}, mode = { dine: { n: 0, s: 0 }, takeout: { n: 0, s: 0 } }, hours = Array.from({ length: 24 }, () => ({ n: 0, s: 0 })), items = {}, phones = new Set(), tables = {};
   for (const d of days) {
     for (const [k, v] of Object.entries(d.pay)) { const p = pay[k] || (pay[k] = { n: 0, s: 0, paid: 0 }); p.n += v.n; p.s += v.s; p.paid += v.paid; }
@@ -73,7 +74,7 @@ function render() {
   const PL = { counter: "Counter (cash/card)", gcash: "GCash", maya: "Maya" };
   const payRows = Object.entries(pay).filter(([, v]) => v.n);
   const payHtml = `<div class="panel"><h3>${single ? "End-of-day closing" : "Payments"}</h3><div class="scroll"><table class="dt"><thead><tr><th>Method</th><th class="n">Orders</th><th class="n">Total</th><th class="n">Collected</th></tr></thead><tbody>${payRows.map(([k, v]) => `<tr><td>${PL[k] || esc(k)}</td><td class="n">${v.n}</td><td class="n">${peso(Math.round(v.s))}</td><td class="n">${peso(Math.round(v.paid))}</td></tr>`).join("") || '<tr><td colspan="4" class="backend">No orders.</td></tr>'}</tbody></table></div>
-    ${single ? `<p style="margin:10px 0 0"><strong>Cash drawer should have:</strong> ${peso(Math.round((pay.counter || { paid: 0 }).paid))} from counter payments (plus your starting cash).</p>` : ""}
+    ${single ? `<p style="margin:10px 0 0"><strong>Cash drawer should have:</strong> ${peso(Math.round(via.cash || 0))} in cash sales (plus your starting cash).</p><p class="backend" style="margin:4px 0 0">Collected by: cash ${peso(Math.round(via.cash || 0))} · card ${peso(Math.round(via.card || 0))} · GCash ${peso(Math.round(via.gcash || 0))} · Maya ${peso(Math.round(via.maya || 0))}</p>` : ""}
     ${T.unpaid ? `<p style="color:var(--red);font-weight:700">Not marked paid: ${peso(Math.round(T.unpaid))}. Check these before closing.</p>` : ""}
     <p class="backend">Dine-in ${mode.dine.n} orders (${peso(Math.round(mode.dine.s))}) · Take-out ${mode.takeout.n} orders (${peso(Math.round(mode.takeout.s))})${T.cancelled ? ` · ${T.cancelled} cancelled` : ""}${T.discount ? ` · Rewards given ${peso(T.discount)}` : ""}</p></div>`;
   /* expenses & customers */

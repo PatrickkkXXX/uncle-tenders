@@ -33,3 +33,16 @@ Originally everything was in `menu.json`: prices, item names, flavors, dips, ope
 - `menu.json` — the menu and shop settings
 - `netlify/functions/api.mjs` — order storage and passcode check
 - `img/` — food photos; `qr.js` — QR code maker (MIT licence, Kazuhiko Arase)
+
+## Phone buzzer and "order ready" texts
+- Customers tap **Turn on buzzer** after ordering. When the kitchen taps **Mark ready** (or **Buzz again**), their phone flashes and chimes until they tap it, vibrates on Android, and the screen stays on while they wait.
+- Backup for closed pages (useful for iPhones): a text message for take-out orders with a mobile number.
+  1. Make an account at semaphore.co and buy credits (about ₱0.50 per text).
+  2. In Netlify → Site configuration → Environment variables, add `SEMAPHORE_KEY` = your Semaphore API key. Optional: `SEMAPHORE_SENDER` = your approved sender name.
+  3. Trigger a new deploy, then use **Settings → Buzzer text messages → Send test** on the kitchen page.
+
+## Printing receipts (iPad)
+1. Install the free **Bluefy** browser from the App Store.
+2. Open `https://<your-site>/kitchen/` in Bluefy and log in.
+3. Settings → Receipt printer → method **Bluetooth** → **Connect printer** → pick the OC-58IIH → **Print a test**.
+4. On an order, **Take payment** marks it paid, shows the change, prints the receipt and opens the cash drawer (only if the drawer cable is plugged into the printer).
