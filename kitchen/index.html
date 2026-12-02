@@ -470,6 +470,11 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
       <button class="btn" id="saveRewards">Save</button>
     </div>
     <div class="panel"><h3>Receipt printer</h3><div id="printSet"></div></div>
+    <div class="panel"><h3>Senior citizen and PWD discount</h3>
+      <p class="backend" style="margin-top:-4px">Tap <strong>Senior citizen</strong> or <strong>PWD</strong> in the Take payment window. The discount is 20% of the senior's or PWD's share of the order. Check their ID and write down the ID number.</p>
+      <label class="toggle"><input type="checkbox" id="vatReg"> Our business is VAT-registered</label>
+      <p class="backend" style="margin:8px 0 0">Tick this only if you are VAT-registered with BIR. Their share then also skips the 12% VAT: price ÷ 1.12, then 20% off. If you're not VAT-registered, it's simply 20% off.</p>
+    </div>
     <div class="panel"><h3>Table QR codes</h3><p class="backend" style="margin:-4px 0 10px">Each code opens the menu with the table number filled in, and the Call staff button.</p><div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f" style="margin:0;flex:1 1 110px"><label for="nTables">Tables</label><input id="nTables" type="text" inputmode="numeric" value="10"></div><button class="btn sm" id="mkQR">Make QR codes</button></div></div>
     <div class="panel"><h3>Menu and photos</h3><p class="backend" style="margin:-4px 0 6px">Mark items sold out, or upload a real photo to replace the preview.</p><div id="mlist"></div></div>
   </div>

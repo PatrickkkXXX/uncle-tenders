@@ -51,6 +51,13 @@ function receiptBytes(o, opt = {}) {
   for (const l of o.lines || []) { e.two(`${l.qty}x ${l.n}`, peso(l.t)); (l.o || []).forEach((x) => e.lines("  " + x)); }
   e.rule();
   if (o.discount) { e.two("Subtotal", peso(o.subtotal ?? o.total + o.discount)); e.two("Stamp card reward", "-" + peso(o.discount)); }
+  const sp = o.sp, spL = sp && (sp.type === "pwd" ? "PWD" : "Senior citizen");
+  if (sp) {
+    e.two("Amount", peso(sp.base));
+    if (sp.count < sp.diners) e.two(`${spL} share ${sp.count}/${sp.diners}`, peso(sp.share));
+    if (sp.vatEx) e.two("Less VAT exempt (12%)", "-" + peso(sp.vatEx));
+    e.two(`Less ${sp.type === "pwd" ? "PWD" : "SC"} discount 20%`, "-" + peso(sp.d20));
+  }
   e.bold(true).size(1, 2).two("TOTAL", peso(o.total)).size(1, 1).bold(false);
   const via = o.paidVia || (o.pay === "counter" ? "" : o.pay);
   if (o.paid) {
@@ -59,6 +66,7 @@ function receiptBytes(o, opt = {}) {
     if (o.payNote) e.two("Ref", o.payNote);
     if (o.payRef && via !== "cash") e.two("Ref", o.payRef);
   } else e.line("NOT YET PAID");
+  if (sp) { e.rule().line(`${spL} ID no: ${sp.idNo}`); if (sp.name) e.line(`Name: ${sp.name}`); e.feed(2).line("Signature: ______________________"); }
   e.rule().align(1);
   if (CFG.footer) e.lines(CFG.footer);
   e.feed(3).cut();
@@ -154,26 +162,44 @@ function payDialog(o) {
   return new Promise((resolve) => {
     const MOD = $("#smodal"), BOX = $("#smbox");
     let via = o.pay === "gcash" || o.pay === "maya" ? o.pay : "cash";
+    const SP = { type: "", idNo: "", name: "", diners: 1, count: 1 };
+    const vat = !!(window.KITCHEN && window.KITCHEN.sets && window.KITCHEN.sets().vat);
+    /* same maths as the server */
+    const spCalc = () => { if (!SP.type) return null; const r2 = (x) => Math.round(x * 100) / 100, share = (o.total * SP.count) / SP.diners, net = vat ? share / 1.12 : share, vatEx = r2(vat ? share - net : 0), d20 = r2(net * 0.2); return { share: r2(share), vatEx, d20, disc: r2(vatEx + d20) }; };
+    const due = () => { const c = spCalc(); return Math.round((o.total - (c ? c.disc : 0)) * 100) / 100; };
     const draw = () => {
+      const c = spCalc(), D = due(), opt = (n, sel) => Array.from({ length: n }, (_, i) => `<option ${i + 1 === sel ? "selected" : ""}>${i + 1}</option>`).join("");
       BOX.innerHTML = `<h2>Take payment · #${esc(o.no)}</h2>
-      <div style="font-family:'Archivo Black',sans-serif;font-size:40px;line-height:1.1;margin:4px 0 12px">${peso(o.total)}</div>
+      <div style="font-family:'Archivo Black',sans-serif;font-size:40px;line-height:1.1;margin:4px 0 12px">${c ? `<s style="font-size:22px;color:#8a7a74;margin-right:8px">${peso(o.total)}</s>` : ""}${peso(D)}</div>
+      ${o.sp ? "" : `<div class="seg" role="group" aria-label="Discount" style="margin-bottom:10px">${[["", "No discount"], ["senior", "Senior citizen"], ["pwd", "PWD"]].map(([k, l]) => `<button data-sp="${k}" aria-pressed="${SP.type === k}">${l}</button>`).join("")}</div>`}
+      ${c ? `<div class="refbox" style="margin-bottom:12px">
+        <div class="formgrid"><div class="f" id="f-spid" style="margin:0"><label for="spId">${SP.type === "pwd" ? "PWD" : "Senior citizen"} ID number</label><input id="spId" type="text" maxlength="30" autocomplete="off" value="${esc(SP.idNo)}"><span class="err">Check the ID and type its number</span></div>
+        <div class="f" style="margin:0"><label for="spName">Name on ID</label><input id="spName" type="text" maxlength="60" autocomplete="off" value="${esc(SP.name)}"></div>
+        <div class="f" style="margin:0"><label for="spDin">People sharing this order</label><select id="spDin">${opt(20, SP.diners)}</select></div>
+        <div class="f" style="margin:0"><label for="spCnt">${SP.type === "pwd" ? "PWDs" : "Seniors"} with ID among them</label><select id="spCnt">${opt(SP.diners, SP.count)}</select></div></div>
+        <div style="margin-top:10px;font-size:15px">${SP.count < SP.diners ? `Their share: ${peso(o.total)} × ${SP.count}/${SP.diners} = <strong>${peso(c.share)}</strong><br>` : ""}${vat ? `VAT exempt (12%): −${peso(c.vatEx)}<br>` : ""}20% discount: −${peso(c.d20)}<br><strong>Discount: −${peso(c.disc)}</strong></div></div>` : ""}
       <div class="seg" role="group" aria-label="Paid by">${[["cash", "Cash"], ["card", "Card"], ["gcash", "GCash"], ["maya", "Maya"]].map(([k, l]) => `<button data-via="${k}" aria-pressed="${via === k}">${l}</button>`).join("")}</div>
-      ${via === "cash" ? `<div class="f"><label for="cashIn">Cash received</label><input id="cashIn" type="text" inputmode="decimal" placeholder="${o.total}" autocomplete="off"></div>
-        <div class="chips" style="margin-bottom:12px">${[...new Set([o.total, Math.ceil(o.total / 100) * 100, Math.ceil(o.total / 500) * 500, Math.ceil(o.total / 1000) * 1000])].map((v) => `<button class="chip" data-cash="${v}">${v === o.total ? "Exact" : peso(v)}</button>`).join("")}</div>
+      ${via === "cash" ? `<div class="f"><label for="cashIn">Cash received</label><input id="cashIn" type="text" inputmode="decimal" placeholder="${D}" autocomplete="off"></div>
+        <div class="chips" style="margin-bottom:12px">${[...new Set([D, Math.ceil(D / 100) * 100, Math.ceil(D / 500) * 500, Math.ceil(D / 1000) * 1000])].map((v) => `<button class="chip" data-cash="${v}">${v === D ? "Exact" : peso(v)}</button>`).join("")}</div>
         <div class="lowbar" id="changeBox" style="font-size:20px;justify-content:space-between"><span>Change (sukli)</span><strong id="changeAmt">${peso(0)}</strong></div>`
-      : via === "card" ? `<p>Charge <strong>${peso(o.total)}</strong> on the card terminal first, then confirm here.</p><div class="f"><label for="payNote">Approval code <small class="backend">optional</small></label><input id="payNote" type="text" maxlength="40" autocomplete="off"></div>`
+      : via === "card" ? `<p>Charge <strong>${peso(D)}</strong> on the card terminal first, then confirm here.</p><div class="f"><label for="payNote">Approval code <small class="backend">optional</small></label><input id="payNote" type="text" maxlength="40" autocomplete="off"></div>`
       : `${o.payRef ? `<div class="refbox" style="margin-bottom:12px">Customer sent ref no. <strong>${esc(o.payRef)}</strong>. Check it in your ${via === "maya" ? "Maya" : "GCash"} app.</div>` : ""}<div class="f"><label for="payNote">Reference number <small class="backend">optional</small></label><input id="payNote" type="text" maxlength="40" value="${esc(o.payRef || "")}" autocomplete="off"></div>`}
       <label class="toggle" style="margin:4px 8px 8px 0"><input type="checkbox" id="pPrint" ${CFG.autoReceipt ? "checked" : ""}> Print receipt</label>
       ${CFG.method !== "dialog" ? `<label class="toggle" style="margin:4px 0 8px"><input type="checkbox" id="pKick" ${autoKick(via) ? "checked" : ""}> Open cash drawer</label>` : ""}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="btn ghost" id="pCancel">Cancel</button><button class="btn" id="pOk">Mark paid</button></div>`;
       BOX.querySelectorAll("[data-via]").forEach((b) => (b.onclick = () => { via = b.dataset.via; draw(); }));
+      BOX.querySelectorAll("[data-sp]").forEach((b) => (b.onclick = () => { SP.type = b.dataset.sp; draw(); if (SP.type) setTimeout(() => $("#spId").focus(), 50); }));
+      if (c) { $("#spId").oninput = (e) => { SP.idNo = e.target.value; $("#f-spid").classList.remove("bad"); }; $("#spName").oninput = (e) => (SP.name = e.target.value);
+        $("#spDin").onchange = (e) => { SP.diners = +e.target.value; SP.count = Math.min(SP.count, SP.diners); draw(); }; $("#spCnt").onchange = (e) => { SP.count = +e.target.value; draw(); }; }
       const ci = $("#cashIn");
-      const upd = () => { if (!ci) return; const v = parseFloat((ci.value || "").replace(/[,₱\s]/g, "")); const ch = (Number.isFinite(v) ? v : o.total) - o.total; $("#changeAmt").textContent = ch < 0 ? "Short " + peso(-ch) : peso(Math.round(ch * 100) / 100); $("#changeBox").classList.toggle("out", ch < 0); $("#pOk").disabled = ch < 0; };
+      const upd = () => { if (!ci) return; const v = parseFloat((ci.value || "").replace(/[,₱\s]/g, "")); const ch = (Number.isFinite(v) ? v : D) - D; $("#changeAmt").textContent = ch < 0 ? "Short " + peso(-ch) : peso(Math.round(ch * 100) / 100); $("#changeBox").classList.toggle("out", ch < 0); $("#pOk").disabled = ch < 0; };
       if (ci) { ci.oninput = upd; BOX.querySelectorAll("[data-cash]").forEach((b) => (b.onclick = () => { ci.value = b.dataset.cash; upd(); })); upd(); setTimeout(() => ci.focus(), 50); }
       $("#pCancel").onclick = () => { MOD.hidden = true; resolve(null); };
       $("#pOk").onclick = () => {
+        if (c && !SP.idNo.trim()) { $("#f-spid").classList.add("bad"); $("#spId").focus(); return; }
         const r = { paidVia: via, print: $("#pPrint").checked, kick: !!($("#pKick") && $("#pKick").checked) };
-        if (via === "cash") { const v = parseFloat((ci.value || "").replace(/[,₱\s]/g, "")); r.cashIn = Number.isFinite(v) ? v : o.total; r.change = Math.round((r.cashIn - o.total) * 100) / 100; }
+        if (c) r.sp = { type: SP.type, idNo: SP.idNo.trim(), name: SP.name.trim(), diners: SP.diners, count: SP.count };
+        if (via === "cash") { const v = parseFloat((ci.value || "").replace(/[,₱\s]/g, "")); r.cashIn = Number.isFinite(v) ? v : D; r.change = Math.round((r.cashIn - D) * 100) / 100; }
         else { const n = $("#payNote"); r.payNote = n ? n.value.trim() : ""; }
         MOD.hidden = true; resolve(r);
       };

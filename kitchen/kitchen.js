@@ -26,7 +26,7 @@ $("#lock").onclick = () => { ss.set(""); PASS = ""; clearTimeout(timer); locatio
 
 async function start() {
   $("#gate").hidden = true; $("#lock").hidden = false; $("#tabs").hidden = false; showTab(location.hash.replace("#", "") || "orders");
-  window.KITCHEN = { pass: PASS, toast, showTab, call: (path, o = {}) => api(path, { ...o, pass: PASS }) }; document.dispatchEvent(new Event("kitchen-ready"));
+  window.KITCHEN = { pass: PASS, toast, showTab, sets: () => SET, call: (path, o = {}) => api(path, { ...o, pass: PASS }) }; document.dispatchEvent(new Event("kitchen-ready"));
   $("#day").value = DAY; $("#day").max = dayKey(Date.now());
   await loadState(); loop();
   setInterval(loadState, 60000);
@@ -95,6 +95,7 @@ function beep() { if (!audio || !$("#sound").checked) return; try { const o = au
 $("#sound").onchange = (e) => { if (e.target.checked && !audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); beep(); } catch (err) {} } };
 $("#day").onchange = (e) => { DAY = e.target.value || dayKey(Date.now()); seen = null; $("#dayTitle").textContent = DAY === dayKey(Date.now()) ? "Today's orders" : `Orders for ${DAY}`; loadOrders(); };
 $("#saveOrdering").onclick = async () => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { wait: $("#waitIn").value, promo: $("#promoIn").value } }); renderSide(); toast("Saved. Customers see it on their next refresh"); } catch (e) { toast("Could not save"); } };
+$("#vatReg").onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { vat: e.target.checked } }); toast("Saved"); } catch (err) { e.target.checked = !e.target.checked; toast("Could not save"); } };
 $("#saveRewards").onclick = async () => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { rewards: { on: $("#rwOn").checked, needed: $("#rwNeed").value, minSpend: $("#rwMin").value, value: $("#rwVal").value } } }); renderSide(); toast("Stamp card saved"); } catch (e) { toast("Could not save"); } };
 $("#accepting").onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { accepting: e.target.checked } }); toast(e.target.checked ? "Taking online orders" : "Online orders paused"); } catch (err) { toast("Could not save"); e.target.checked = !e.target.checked; } };
 
@@ -118,6 +119,7 @@ function ocard(o, isNew) {
   <div><strong>${esc(o.name)}</strong>${tel ? ` · <a href="tel:${esc(tel)}">${esc(o.phone)}</a>` : ""}</div>
   <ul>${(o.lines || []).map((l) => `<li><strong>${esc(l.qty)}× ${esc(l.n)}</strong>${(l.o || []).length ? `<small>${l.o.map(esc).join("<br>")}</small>` : ""}</li>`).join("")}</ul>
   ${o.note ? `<div class="m">Note: ${esc(o.note)}</div>` : ""}
+  ${o.sp ? `<div class="m">${o.sp.type === "pwd" ? "PWD" : "Senior citizen"} discount −${peso(o.sp.disc)} · ID ${esc(o.sp.idNo)}${o.sp.name ? " · " + esc(o.sp.name) : ""}</div>` : ""}
   ${o.discount ? `<div class="refbox">Stamp card reward −${peso(o.discount)}. Ask to see the number ${esc(o.phone)} before serving.</div>` : ""}
   ${o.rating ? `<div class="m">Rated ${"★".repeat(o.rating.stars)}${"☆".repeat(5 - o.rating.stars)}${o.rating.comment ? ` · “${esc(o.rating.comment)}”` : ""}</div>` : ""}
   <div>${esc(o.payL)} · <span class="${o.paid ? "paid" : "unpaid"}">${o.paid ? "Paid" + (o.paidVia ? " · " + esc({ cash: "cash", card: "card", gcash: "GCash", maya: "Maya" }[o.paidVia] || o.paidVia) : "") + (o.paidVia === "cash" && o.change ? ` (change ${peso(o.change)})` : "") : o.payRef ? "Check payment" : "Not paid"}</span>${o.status === "cancelled" ? " · Cancelled" : ""}</div>
@@ -135,10 +137,10 @@ $("#rail").addEventListener("click", async (e) => {
       else {
         const r = window.PRINT ? await window.PRINT.pay(o) : { paidVia: "cash" };
         if (!r) { b.disabled = false; return; }
-        body = { paid: true, paidVia: r.paidVia, cashIn: r.cashIn, change: r.change, payNote: r.payNote };
+        body = { paid: true, paidVia: r.paidVia, cashIn: r.cashIn, change: r.change, payNote: r.payNote, sp: r.sp };
         const upd = await api(`admin/orders/${encodeURIComponent(id)}`, { method: "PATCH", pass: PASS, body });
         ORD = ORD.map((x) => (x.id === id ? upd : x)); render(seen);
-        toast(r.paidVia === "cash" && r.change > 0 ? `Paid. Change: ${peso(r.change)}` : "Marked paid");
+        toast((upd.sp ? `${upd.sp.type === "pwd" ? "PWD" : "Senior"} discount ${peso(upd.sp.disc)}. ` : "") + (r.paidVia === "cash" && r.change > 0 ? `Paid. Change: ${peso(r.change)}` : "Marked paid"));
         if (r.print) window.PRINT.receipt(upd, { kick: r.kick }); else if (r.kick) window.PRINT.kick();
         return;
       }
@@ -157,6 +159,7 @@ function renderSide() {
   if (document.activeElement !== $("#waitIn")) $("#waitIn").value = SET.wait || "";
   if (document.activeElement !== $("#promoIn")) $("#promoIn").value = SET.promo || "";
   const rw = SET.rewards || {}; $("#rwOn").checked = rw.on !== false;
+  $("#vatReg").checked = !!SET.vat;
   for (const [id, k] of [["#rwNeed", "needed"], ["#rwMin", "minSpend"], ["#rwVal", "value"]]) if (document.activeElement !== $(id)) $(id).value = rw[k] ?? "";
   $("#mlist").innerHTML = M.map((m) => `<div class="mrow"><div class="th">${pic(m, SET.photos)}</div><div><strong>${esc(/^[RCB]\d$/.test(m.id) ? m.id + " " : "")}${esc(m.n)}</strong><br><label class="up">Upload photo<input type="file" accept="image/*" data-photo="${m.id}"></label>${SET.photos && SET.photos[m.id] ? ` · <button class="linkb" data-unphoto="${m.id}" style="font-size:13px">Remove</button>` : ""}</div><label class="sw"><input type="checkbox" data-sold="${m.id}" ${SET.soldOut[m.id] ? "checked" : ""}> Sold out</label>${(SET.autoSoldOut || {})[m.id] ? '<span class="chipst out" style="grid-column:2/-1;justify-self:start">Out of stock, hidden from customers until you restock</span>' : ""}</div>`).join("");
 }

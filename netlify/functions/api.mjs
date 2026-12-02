@@ -109,7 +109,7 @@ async function popular(today) {
 const DEFAULT_REWARDS = { on: true, needed: 10, minSpend: 150, value: 175 };
 async function getSettings() {
   const s = (await shop().get("settings", { type: "json" })) || {};
-  return { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {}, promo: s.promo || "", wait: s.wait || 0, rewards: { ...DEFAULT_REWARDS, ...(s.rewards || {}) } };
+  return { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {}, promo: s.promo || "", wait: s.wait || 0, rewards: { ...DEFAULT_REWARDS, ...(s.rewards || {}) }, vat: !!s.vat };
 }
 const normPhone = (p) => { const d = String(p || "").replace(/[^\d]/g, ""); if (/^639\d{9}$/.test(d)) return "0" + d.slice(2); return /^09\d{9}$/.test(d) ? d : ""; };
 const hourOf = (t) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", hour: "numeric", hourCycle: "h23" }).format(new Date(t))) % 24;
@@ -273,6 +273,7 @@ function summarize(list) {
   for (const o of list) {
     if (o.status === "cancelled") { s.cancelled++; continue; }
     s.orders++; s.sales += o.total; s.discount += o.discount || 0;
+    if (o.sp) { s.sp = s.sp || { n: 0, disc: 0, vatEx: 0 }; s.sp.n++; s.sp.disc += o.sp.disc; s.sp.vatEx += o.sp.vatEx; }
     const p = s.pay[o.pay] || (s.pay[o.pay] = pay()); p.n++; p.s += o.total; if (o.paid) p.paid += o.total; else s.unpaid += o.total;
     if (o.paid) { const v = o.paidVia || (o.pay === "counter" ? "cash" : o.pay); s.via = s.via || {}; s.via[v] = (s.via[v] || 0) + o.total; }
     if (s.mode[o.mode]) { s.mode[o.mode].n++; s.mode[o.mode].s += o.total; }
@@ -526,6 +527,17 @@ export default async (req) => {
         const becameReady = o.status === "ready" && !wasReady;
         if (becameReady) o.readyAt = Date.now();
         if (typeof b.paid === "boolean") {
+          if (b.paid && b.sp && ["senior", "pwd"].includes(b.sp.type) && !o.sp) {
+            // Senior citizen / PWD: 20% off their share, plus no 12% VAT on that share if the shop is VAT-registered.
+            const idNo = str(b.sp.idNo, 30); if (!idNo) return bad("sp_id");
+            const r2 = (x) => Math.round(x * 100) / 100, int = (v, lo, hi) => Math.max(lo, Math.min(hi, parseInt(v) || lo));
+            const diners = int(b.sp.diners, 1, 50), count = int(b.sp.count, 1, diners), vat = !!(await getSettings()).vat;
+            const base = o.total, share = (base * count) / diners, net = vat ? share / 1.12 : share;
+            const vatEx = r2(vat ? share - net : 0), d20 = r2(net * 0.2), disc = r2(vatEx + d20);
+            o.sp = { type: b.sp.type, idNo, name: str(b.sp.name, 60), diners, count, base: r2(base), share: r2(share), vat, vatEx, d20, disc };
+            o.total = r2(base - disc);
+          }
+          if (!b.paid && o.sp) { o.total = o.sp.base; delete o.sp; }
           o.paid = b.paid;
           if (b.paid) {
             o.paidAt = Date.now();
@@ -736,6 +748,7 @@ export default async (req) => {
         const s = await getSettings();
         if (typeof b.accepting === "boolean") s.accepting = b.accepting;
         if (typeof b.promo === "string") s.promo = str(b.promo, 140);
+        if (typeof b.vat === "boolean") s.vat = b.vat;
         if (b.wait !== undefined) s.wait = Math.max(0, Math.min(180, parseInt(b.wait) || 0));
         if (b.rewards && typeof b.rewards === "object") {
           const r = b.rewards, n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : d; };

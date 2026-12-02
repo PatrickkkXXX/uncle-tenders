@@ -34,6 +34,9 @@ Originally everything was in `menu.json`: prices, item names, flavors, dips, ope
 - `netlify/functions/api.mjs` — order storage and passcode check
 - `img/` — food photos; `qr.js` — QR code maker (MIT licence, Kazuhiko Arase)
 
+## Senior citizen and PWD discount
+In **Take payment**, tap **Senior citizen** or **PWD**, check their ID and type the ID number (name is optional). For a group, set how many people share the order and how many have an ID; the discount is 20% of their share. If your business is VAT-registered, tick **Settings → Senior citizen and PWD discount → VAT-registered** so their share also skips the 12% VAT. The receipt shows the discount, the ID number and a signature line, and the monthly sales file has a **Senior & PWD** sheet listing every one.
+
 ## Monthly downloads (Excel)
 On the kitchen page, **Sales**, **Expenses** and **Stock** each have a **Download month (Excel)** button. Pick the month and an .xlsx file downloads (on iPad, choose "Save to Files").
 - Sales: summary, each day, items sold, and every order.
