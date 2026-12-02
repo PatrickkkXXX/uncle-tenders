@@ -109,7 +109,7 @@ async function popular(today) {
 const DEFAULT_REWARDS = { on: true, needed: 10, minSpend: 150, value: 175 };
 async function getSettings() {
   const s = (await shop().get("settings", { type: "json" })) || {};
-  return { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {}, promo: s.promo || "", wait: s.wait || 0, rewards: { ...DEFAULT_REWARDS, ...(s.rewards || {}) }, vat: !!s.vat };
+  return { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {}, promo: s.promo || "", wait: s.wait || 0, rewards: { ...DEFAULT_REWARDS, ...(s.rewards || {}) }, vat: !!s.vat, biz: s.biz || {} };
 }
 const normPhone = (p) => { const d = String(p || "").replace(/[^\d]/g, ""); if (/^639\d{9}$/.test(d)) return "0" + d.slice(2); return /^09\d{9}$/.test(d) ? d : ""; };
 const hourOf = (t) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", hour: "numeric", hourCycle: "h23" }).format(new Date(t))) % 24;
@@ -541,6 +541,8 @@ export default async (req) => {
           o.paid = b.paid;
           if (b.paid) {
             o.paidAt = Date.now();
+            // running receipt number, kept if the order is marked unpaid and paid again
+            if (!o.rcptNo) { try { const c = await casJSON(shop(), "receiptno", (d) => { d.n++; }, { n: 0 }); o.rcptNo = c.data.n; } catch (e) { console.error("receiptno", e); } }
             if (["cash", "card", "gcash", "maya"].includes(b.paidVia)) o.paidVia = b.paidVia;
             const num = (v) => { const x = Number(v); return Number.isFinite(x) && x >= 0 && x < 1e7 ? Math.round(x * 100) / 100 : undefined; };
             if (o.paidVia === "cash") { o.cashIn = num(b.cashIn) ?? o.total; o.change = Math.max(0, Math.round((o.cashIn - o.total) * 100) / 100); } else { delete o.cashIn; delete o.change; }
@@ -749,6 +751,7 @@ export default async (req) => {
         if (typeof b.accepting === "boolean") s.accepting = b.accepting;
         if (typeof b.promo === "string") s.promo = str(b.promo, 140);
         if (typeof b.vat === "boolean") s.vat = b.vat;
+        if (b.biz && typeof b.biz === "object") s.biz = { trade: str(b.biz.trade, 60), owner: str(b.biz.owner, 80), address: str(b.biz.address, 200), tin: str(b.biz.tin, 25), branch: str(b.biz.branch, 10), phone: str(b.biz.phone, 40) };
         if (b.wait !== undefined) s.wait = Math.max(0, Math.min(180, parseInt(b.wait) || 0));
         if (b.rewards && typeof b.rewards === "object") {
           const r = b.rewards, n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : d; };

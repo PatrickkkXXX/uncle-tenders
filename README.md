@@ -34,6 +34,9 @@ Originally everything was in `menu.json`: prices, item names, flavors, dips, ope
 - `netlify/functions/api.mjs` — order storage and passcode check
 - `img/` — food photos; `qr.js` — QR code maker (MIT licence, Kazuhiko Arase)
 
+## Receipt details
+Fill in **Settings → Business details on receipts** (business name, registered name, address, TIN, branch code) from your BIR Form 2303, and tick **VAT-registered** only if you are. Each receipt then shows a receipt number, date, cashier (set per device under Receipt printer), each item with unit price, subtotal, discounts, total, cash and change, the VATable / VAT-exempt / zero-rated / VAT amount lines (VAT-registered only), "Sold to / Address / TIN" lines, and "This document is not valid for claim of input tax". It is not a BIR-registered invoice.
+
 ## Senior citizen and PWD discount
 In **Take payment**, tap **Senior citizen** or **PWD**, check their ID and type the ID number (name is optional). For a group, set how many people share the order and how many have an ID; the discount is 20% of their share. If your business is VAT-registered, tick **Settings → Senior citizen and PWD discount → VAT-registered** so their share also skips the 12% VAT. The receipt shows the discount, the ID number and a signature line, and the monthly sales file has a **Senior & PWD** sheet listing every one.
 

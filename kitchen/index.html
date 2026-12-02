@@ -470,6 +470,16 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
       <button class="btn" id="saveRewards">Save</button>
     </div>
     <div class="panel"><h3>Receipt printer</h3><div id="printSet"></div></div>
+    <div class="panel"><h3>Business details on receipts</h3>
+      <p class="backend" style="margin-top:-4px">Printed at the top of every receipt. Copy them from your BIR Certificate of Registration (Form 2303).</p>
+      <div class="f"><label for="bzTrade">Business name</label><input id="bzTrade" type="text" maxlength="60" placeholder="Uncle Tenders"></div>
+      <div class="f"><label for="bzOwner">Registered name <small class="backend">owner or company, as on your BIR papers</small></label><input id="bzOwner" type="text" maxlength="80" placeholder="Juan Dela Cruz"></div>
+      <div class="f"><label for="bzAddr">Business address</label><textarea id="bzAddr" maxlength="200" placeholder="123 Rizal St, Brgy. San Roque, Quezon City"></textarea></div>
+      <div class="formgrid"><div class="f"><label for="bzTin">TIN</label><input id="bzTin" type="text" maxlength="25" inputmode="numeric" placeholder="000-000-000"></div>
+      <div class="f"><label for="bzBranch">Branch code</label><input id="bzBranch" type="text" maxlength="10" inputmode="numeric" placeholder="00000"></div></div>
+      <div class="f"><label for="bzPhone">Phone <small class="backend">optional</small></label><input id="bzPhone" type="tel" maxlength="40"></div>
+      <button class="btn" id="saveBiz">Save</button>
+    </div>
     <div class="panel"><h3>Senior citizen and PWD discount</h3>
       <p class="backend" style="margin-top:-4px">Tap <strong>Senior citizen</strong> or <strong>PWD</strong> in the Take payment window. The discount is 20% of the senior's or PWD's share of the order. Check their ID and write down the ID number.</p>
       <label class="toggle"><input type="checkbox" id="vatReg"> Our business is VAT-registered</label>

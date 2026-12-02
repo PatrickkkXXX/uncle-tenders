@@ -39,36 +39,73 @@ const cols = () => (CFG.width === 80 ? 48 : 32);
 const when = (t) => new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(t));
 const PAYL = { cash: "Cash", card: "Card", gcash: "GCash", maya: "Maya", counter: "Pay at counter" };
 
+const money = (v) => "P" + (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/* VAT split of what the customer pays. Only for VAT-registered shops: a non-VAT seller must not show VAT. */
+function vatSplit(o, vat) {
+  const r2 = (x) => Math.round(x * 100) / 100, sp = o.sp;
+  if (!vat) return null;
+  const full = sp ? sp.base - sp.share : o.total;           // part that carries 12% VAT
+  const vatable = r2(full / 1.12), vatAmt = r2(full - vatable);
+  const exempt = sp ? r2(sp.vat ? sp.share / 1.12 : sp.share) : 0;
+  return { vatable, vatAmt, exempt, zero: 0 };
+}
 function receiptBytes(o, opt = {}) {
+  const S = (window.KITCHEN && window.KITCHEN.sets && window.KITCHEN.sets()) || {}, bz = S.biz || {}, vat = !!S.vat;
   const shop = (UT.menu && UT.menu.shop) || { name: "Uncle Tenders" }, e = new Esc(cols());
-  e.init().align(1).bold(true).size(2, 2).line(shop.name || "Uncle Tenders").size(1, 1).bold(false);
+  /* header */
+  e.init().align(1).bold(true).size(2, 2).lines(bz.trade || shop.name || "Uncle Tenders").size(1, 1).bold(false);
+  if (bz.owner) e.lines(bz.owner);
+  if (bz.address) e.lines(bz.address);
+  if (bz.tin) e.lines(`${vat ? "VAT REG TIN" : "NON-VAT REG TIN"}: ${bz.tin}${bz.branch ? "-" + bz.branch : ""}`);
+  if (bz.phone) e.lines("Tel: " + bz.phone);
   if (CFG.header) e.lines(CFG.header);
-  e.line("ORDER SLIP - NOT AN OFFICIAL RECEIPT").align(0).rule();
-  e.bold(true).two(`Order #${o.no}`, o.mode === "dine" ? `Table ${o.table}` : "Take-out").bold(false);
-  e.line(when(o.at));
-  if (o.name) e.line(`Name: ${o.name}`);
+  e.feed(1).bold(true).line("ORDER RECEIPT").bold(false).align(0).rule();
+  if (o.rcptNo) e.two("Receipt no.", String(o.rcptNo).padStart(6, "0"));
+  e.two("Date", when(o.paidAt || o.at));
+  e.bold(true).two(`Order #${o.no}`, o.mode === "dine" ? `Dine-in, table ${o.table}` : "Take-out").bold(false);
+  if (CFG.cashier) e.two("Cashier", CFG.cashier);
+  if (o.name) e.two("Customer", o.name);
+  /* items */
+  e.rule(); e.two("QTY  ITEM", "AMOUNT").rule();
+  let count = 0;
+  for (const l of o.lines || []) {
+    count += l.qty;
+    e.two(`${l.qty}x ${l.n}`, money(l.t).slice(1));
+    if (l.qty > 1) e.line(`     @ ${money(l.t / l.qty).slice(1)} each`);
+    (l.o || []).forEach((x) => e.lines("     " + x));
+  }
   e.rule();
-  for (const l of o.lines || []) { e.two(`${l.qty}x ${l.n}`, peso(l.t)); (l.o || []).forEach((x) => e.lines("  " + x)); }
-  e.rule();
-  if (o.discount) { e.two("Subtotal", peso(o.subtotal ?? o.total + o.discount)); e.two("Stamp card reward", "-" + peso(o.discount)); }
+  const sub = (o.lines || []).reduce((a, l) => a + l.t, 0);
+  e.two(`Subtotal (${count} item${count === 1 ? "" : "s"})`, money(sub));
+  if (o.discount) e.two("Less: stamp card reward", "-" + money(o.discount));
   const sp = o.sp, spL = sp && (sp.type === "pwd" ? "PWD" : "Senior citizen");
   if (sp) {
-    e.two("Amount", peso(sp.base));
-    if (sp.count < sp.diners) e.two(`${spL} share ${sp.count}/${sp.diners}`, peso(sp.share));
-    if (sp.vatEx) e.two("Less VAT exempt (12%)", "-" + peso(sp.vatEx));
-    e.two(`Less ${sp.type === "pwd" ? "PWD" : "SC"} discount 20%`, "-" + peso(sp.d20));
+    if (sp.count < sp.diners) e.two(`${sp.type === "pwd" ? "PWD" : "SC"} share ${sp.count} of ${sp.diners}`, money(sp.share));
+    if (sp.vatEx) e.two("Less: VAT exempt 12%", "-" + money(sp.vatEx));
+    e.two(`Less: ${sp.type === "pwd" ? "PWD" : "SC"} disc. 20%`, "-" + money(sp.d20));
   }
-  e.bold(true).size(1, 2).two("TOTAL", peso(o.total)).size(1, 1).bold(false);
+  e.bold(true).size(1, 2).two("TOTAL DUE", money(o.total)).size(1, 1).bold(false);
   const via = o.paidVia || (o.pay === "counter" ? "" : o.pay);
   if (o.paid) {
     e.two("Paid by", PAYL[via] || "Paid");
-    if (via === "cash" && o.cashIn) { e.two("Cash", peso(o.cashIn)); e.bold(true).two("Change", peso(o.change || 0)).bold(false); }
-    if (o.payNote) e.two("Ref", o.payNote);
-    if (o.payRef && via !== "cash") e.two("Ref", o.payRef);
-  } else e.line("NOT YET PAID");
-  if (sp) { e.rule().line(`${spL} ID no: ${sp.idNo}`); if (sp.name) e.line(`Name: ${sp.name}`); e.feed(2).line("Signature: ______________________"); }
+    if (via === "cash" && o.cashIn) { e.two("Cash tendered", money(o.cashIn)); e.bold(true).two("Change", money(o.change || 0)).bold(false); }
+    else e.two("Amount paid", money(o.total));
+    if (o.payNote) e.two("Ref/approval no.", o.payNote);
+    else if (o.payRef && via !== "cash") e.two("Ref no.", o.payRef);
+  } else e.bold(true).line("NOT YET PAID").bold(false);
+  /* VAT summary */
+  const V = vatSplit(o, vat);
+  e.rule();
+  if (V) { e.two("VATable sales", money(V.vatable)); e.two("VAT-exempt sales", money(V.exempt)); e.two("Zero-rated sales", money(V.zero)); e.two("VAT amount (12%)", money(V.vatAmt)); }
+  else e.align(1).line("NON-VAT REGISTERED").align(0);
+  /* senior / PWD details */
+  const blank = (lab) => lab + "_".repeat(Math.max(4, cols() - lab.length));
+  if (sp) { e.rule().two(`${sp.type === "pwd" ? "PWD" : "SC"} ID no.`, sp.idNo); if (sp.name) e.two("Name", sp.name); else e.line(blank("Name: ")); e.feed(1).line(blank("Signature: ")); }
+  /* buyer details (for business customers) */
+  if (CFG.soldTo !== false) { e.rule().line(blank("Sold to: ")).line(blank("Address: ")).line(blank("TIN: ")); }
   e.rule().align(1);
   if (CFG.footer) e.lines(CFG.footer);
+  e.feed(1).lines("THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX");
   e.feed(3).cut();
   if (opt.kick) e.kick();
   return e.bytes();
@@ -224,7 +261,8 @@ function renderSettings() {
     <div class="f"><label for="pWidth">Paper width</label><select id="pWidth"><option value="58" ${CFG.width === 58 ? "selected" : ""}>58 mm (small)</option><option value="80" ${CFG.width === 80 ? "selected" : ""}>80 mm (wide)</option></select></div>
     <div class="f"><label for="pCopies">Receipt copies</label><select id="pCopies"><option value="1" ${CFG.copies === 1 ? "selected" : ""}>1</option><option value="2" ${CFG.copies === 2 ? "selected" : ""}>2</option></select></div>
   </div>
-  <div class="f"><label for="pHeader">Top of receipt <small class="backend">address, phone, business details</small></label><textarea id="pHeader" maxlength="200" placeholder="123 Rizal St, Quezon City&#10;0917 555 0123">${esc(CFG.header)}</textarea></div>
+  <div class="f"><label for="pCashier">Cashier name on this device <small class="backend">optional, printed on receipts</small></label><input id="pCashier" type="text" maxlength="30" value="${esc(CFG.cashier || "")}"></div>
+  <div class="f"><label for="pHeader">Extra lines at the top <small class="backend">optional. Business name, address and TIN are set below in Business details</small></label><textarea id="pHeader" maxlength="200" placeholder="123 Rizal St, Quezon City&#10;0917 555 0123">${esc(CFG.header)}</textarea></div>
   <div class="f"><label for="pFooter">Bottom of receipt</label><input id="pFooter" type="text" maxlength="80" value="${esc(CFG.footer)}"></div>
   <div class="f"><label for="pDrawerMode">Open the cash drawer automatically</label><select id="pDrawerMode" ${CFG.method === "dialog" ? "disabled" : ""}>
     <option value="receipt" ${CFG.drawerMode === "receipt" ? "selected" : ""}>On: every receipt</option>
@@ -232,13 +270,16 @@ function renderSettings() {
     <option value="off" ${CFG.drawerMode === "off" ? "selected" : ""}>Off: use the Open drawer button</option></select>
     <small class="backend">${CFG.method === "dialog" ? "The print window can't open the drawer. Use Bluetooth or RawBT." : "You can still untick \"Open cash drawer\" on a single payment. The drawer cable must be plugged into the printer."}</small></div>
   <label class="toggle" style="margin:0 8px 8px 0"><input type="checkbox" id="pAutoR" ${CFG.autoReceipt ? "checked" : ""}> Print receipt when marked paid</label>
+  <label class="toggle" style="margin:0 8px 8px 0"><input type="checkbox" id="pSoldTo" ${CFG.soldTo !== false ? "checked" : ""}> Print "Sold to / Address / TIN" lines</label>
   <label class="toggle" style="margin:0 0 8px"><input type="checkbox" id="pAutoS" ${CFG.autoSlip ? "checked" : ""}> Print a kitchen slip for every new order</label>
   ${CFG.autoSlip && CFG.method !== "bt" ? '<p class="backend">Automatic kitchen slips only work with the Bluetooth method. With other methods, tap "Slip" on the order.</p>' : ""}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn sm ghost" id="pTest">Print a test</button><button class="btn sm ghost" id="pKickT">Open drawer</button></div>
-  <p class="backend">These settings are saved on this device only, so each phone or tablet can use its own printer. Receipts say "Order slip, not an official receipt".</p>`;
+  <p class="backend">These settings are saved on this device only, so each phone or tablet can use its own printer. Receipts say "This document is not valid for claim of input tax".</p>`;
   const bind = (id, k, fn) => { const el = $(id); if (el) el.onchange = () => { CFG[k] = fn(el); saveCfg(); renderSettings(); }; };
   bind("#pMethod", "method", (el) => el.value); bind("#pWidth", "width", (el) => +el.value); bind("#pCopies", "copies", (el) => +el.value);
   bind("#pAutoR", "autoReceipt", (el) => el.checked); bind("#pDrawerMode", "drawerMode", (el) => el.value); bind("#pAutoS", "autoSlip", (el) => el.checked);
+  bind("#pSoldTo", "soldTo", (el) => el.checked);
+  $("#pCashier").oninput = (e) => { CFG.cashier = e.target.value.trim(); saveCfg(); };
   $("#pHeader").oninput = (e) => { CFG.header = e.target.value; saveCfg(); };
   $("#pFooter").oninput = (e) => { CFG.footer = e.target.value; saveCfg(); };
   const c = $("#pConnect"); if (c) c.onclick = async () => { try { await btConnect(true); toast("Printer connected"); } catch (e) { toast(e && e.name === "NotFoundError" ? "No printer picked" : (e && e.message) || "Could not connect"); } };
