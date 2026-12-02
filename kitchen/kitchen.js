@@ -73,7 +73,10 @@ function renderReqs(list) {
 }
 $("#reqbar").addEventListener("click", async (e) => { const b = e.target.closest("[data-reqdone]"); if (!b) return; b.disabled = true; try { await api(`admin/requests/${encodeURIComponent(b.dataset.reqdone)}?day=${DAY}`, { method: "PATCH", pass: PASS, body: { done: true } }); b.closest(".req").remove(); loadOrders(); } catch (err) { b.disabled = false; toast("Could not save"); } });
 
-async function loadState() { try { SET = await api("state"); renderSide(); } catch (e) {} }
+async function loadState() {
+  try { SET = await api("state"); } catch (e) { console.error("state", e); if (!SET.loaded) { renderSide(); const m = $("#mlist"); if (m && !m.children.length) m.innerHTML = '<p class="backend">Could not load the shop settings. Check the internet. <button class="linkb" id="mlRetry">Try again</button></p>'; } return; }
+  SET.loaded = true; renderSide();
+}
 async function loadOrders() {
   if (inflight) return; inflight = true;
   try {
@@ -95,8 +98,8 @@ function beep() { if (!audio || !$("#sound").checked) return; try { const o = au
 $("#sound").onchange = (e) => { if (e.target.checked && !audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); beep(); } catch (err) {} } };
 $("#day").onchange = (e) => { DAY = e.target.value || dayKey(Date.now()); seen = null; $("#dayTitle").textContent = DAY === dayKey(Date.now()) ? "Today's orders" : `Orders for ${DAY}`; loadOrders(); };
 $("#saveOrdering").onclick = async () => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { wait: $("#waitIn").value, promo: $("#promoIn").value } }); renderSide(); toast("Saved. Customers see it on their next refresh"); } catch (e) { toast("Could not save"); } };
-$("#vatReg").onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { vat: e.target.checked } }); toast("Saved"); } catch (err) { e.target.checked = !e.target.checked; toast("Could not save"); } };
-$("#saveBiz").onclick = async () => { const v = (id) => $(id).value.trim(); try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { biz: { trade: v("#bzTrade"), owner: v("#bzOwner"), address: v("#bzAddr"), tin: v("#bzTin"), branch: v("#bzBranch"), phone: v("#bzPhone") } } }); toast("Business details saved"); } catch (e) { toast("Could not save"); } };
+($("#vatReg") || {}).onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { vat: e.target.checked } }); toast("Saved"); } catch (err) { e.target.checked = !e.target.checked; toast("Could not save"); } };
+($("#saveBiz") || {}).onclick = async () => { const v = (id) => $(id).value.trim(); try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { biz: { trade: v("#bzTrade"), owner: v("#bzOwner"), address: v("#bzAddr"), tin: v("#bzTin"), branch: v("#bzBranch"), phone: v("#bzPhone") } } }); toast("Business details saved"); } catch (e) { toast("Could not save"); } };
 $("#saveRewards").onclick = async () => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { rewards: { on: $("#rwOn").checked, needed: $("#rwNeed").value, minSpend: $("#rwMin").value, value: $("#rwVal").value } } }); renderSide(); toast("Stamp card saved"); } catch (e) { toast("Could not save"); } };
 $("#accepting").onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { accepting: e.target.checked } }); toast(e.target.checked ? "Taking online orders" : "Online orders paused"); } catch (err) { toast("Could not save"); e.target.checked = !e.target.checked; } };
 
@@ -156,21 +159,25 @@ $("#rail").addEventListener("click", async (e) => {
 });
 
 function renderSide() {
-  $("#accepting").checked = SET.accepting !== false;
-  if (document.activeElement !== $("#waitIn")) $("#waitIn").value = SET.wait || "";
-  if (document.activeElement !== $("#promoIn")) $("#promoIn").value = SET.promo || "";
-  const rw = SET.rewards || {}; $("#rwOn").checked = rw.on !== false;
-  $("#vatReg").checked = !!SET.vat;
-  const bz = SET.biz || {}; for (const [id, k] of [["#bzTrade", "trade"], ["#bzOwner", "owner"], ["#bzAddr", "address"], ["#bzTin", "tin"], ["#bzBranch", "branch"], ["#bzPhone", "phone"]]) if (document.activeElement !== $(id)) $(id).value = bz[k] || "";
-  for (const [id, k] of [["#rwNeed", "needed"], ["#rwMin", "minSpend"], ["#rwVal", "value"]]) if (document.activeElement !== $(id)) $(id).value = rw[k] ?? "";
-  $("#mlist").innerHTML = M.map((m) => `<div class="mrow"><div class="th">${pic(m, SET.photos)}</div><div><strong>${esc(/^[RCB]\d$/.test(m.id) ? m.id + " " : "")}${esc(m.n)}</strong><br><label class="up">Upload photo<input type="file" accept="image/*" data-photo="${m.id}"></label>${SET.photos && SET.photos[m.id] ? ` · <button class="linkb" data-unphoto="${m.id}" style="font-size:13px">Remove</button>` : ""}</div><label class="sw"><input type="checkbox" data-sold="${m.id}" ${SET.soldOut[m.id] ? "checked" : ""}> Sold out</label>${(SET.autoSoldOut || {})[m.id] ? '<span class="chipst out" style="grid-column:2/-1;justify-self:start">Out of stock, hidden from customers until you restock</span>' : ""}</div>`).join("");
+  /* the menu list is drawn first so a problem in any other box can't leave it empty */
+  try { const items = (UT.menu && UT.menu.items) || M; SET.soldOut = SET.soldOut || {}; SET.photos = SET.photos || {};
+  $("#mlist").innerHTML = items.map((m) => `<div class="mrow"><div class="th">${pic(m, SET.photos)}</div><div><strong>${esc(/^[RCB]\d$/.test(m.id) ? m.id + " " : "")}${esc(m.n)}</strong><br><label class="up">Upload photo<input type="file" accept="image/*" data-photo="${m.id}"></label>${SET.photos && SET.photos[m.id] ? ` · <button class="linkb" data-unphoto="${m.id}" style="font-size:13px">Remove</button>` : ""}</div><label class="sw"><input type="checkbox" data-sold="${m.id}" ${SET.soldOut[m.id] ? "checked" : ""}> Sold out</label>${(SET.autoSoldOut || {})[m.id] ? '<span class="chipst out" style="grid-column:2/-1;justify-self:start">Out of stock, hidden from customers until you restock</span>' : ""}</div>`).join("");
+  } catch (e) { console.error("menu list", e); $("#mlist").innerHTML = '<p class="backend">Could not show the menu list. <button class="linkb" id="mlRetry">Try again</button></p>'; }
+  const el = (id) => document.getElementById(id), setv = (id, v) => { const x = el(id); if (x && document.activeElement !== x) x.value = v; }, setc = (id, v) => { const x = el(id); if (x) x.checked = v; };
+  try {
+    setc("accepting", SET.accepting !== false); setv("waitIn", SET.wait || ""); setv("promoIn", SET.promo || "");
+    const rw = SET.rewards || {}; setc("rwOn", rw.on !== false);
+    for (const [id, k] of [["rwNeed", "needed"], ["rwMin", "minSpend"], ["rwVal", "value"]]) setv(id, rw[k] ?? "");
+    setc("vatReg", !!SET.vat);
+    const bz = SET.biz || {}; for (const [id, k] of [["bzTrade", "trade"], ["bzOwner", "owner"], ["bzAddr", "address"], ["bzTin", "tin"], ["bzBranch", "branch"], ["bzPhone", "phone"]]) setv(id, bz[k] || "");
+  } catch (e) { console.error("settings", e); }
 }
 $("#mlist").addEventListener("change", async (e) => {
   const t = e.target;
   if (t.dataset.sold) { const so = { ...SET.soldOut }; if (t.checked) so[t.dataset.sold] = true; else delete so[t.dataset.sold]; try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { soldOut: so } }); toast(t.checked ? "Marked sold out" : "Back on the menu"); } catch (err) { toast("Could not save"); t.checked = !t.checked; } }
   else if (t.dataset.photo && t.files[0]) { try { toast("Uploading photo…"); const data = await shrink(t.files[0]); SET = await api(`admin/photo/${t.dataset.photo}`, { method: "PUT", pass: PASS, body: { data } }); renderSide(); toast("Photo updated on the menu"); } catch (err) { toast(err.code === "too_big" ? "That photo is too large" : "Could not use that photo"); } }
 });
-$("#mlist").addEventListener("click", async (e) => { const b = e.target.closest("[data-unphoto]"); if (!b) return; try { SET = await api(`admin/photo/${b.dataset.unphoto}`, { method: "DELETE", pass: PASS }); renderSide(); toast("Photo removed"); } catch (err) { toast("Could not remove"); } });
+$("#mlist").addEventListener("click", async (e) => { if (e.target.id === "mlRetry") { $("#mlist").innerHTML = '<p class="backend">Loading…</p>'; loadState(); return; } const b = e.target.closest("[data-unphoto]"); if (!b) return; try { SET = await api(`admin/photo/${b.dataset.unphoto}`, { method: "DELETE", pass: PASS }); renderSide(); toast("Photo removed"); } catch (err) { toast("Could not remove"); } });
 function shrink(file) { return new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(file); img.onload = () => { const s = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL("image/jpeg", 0.8)); }; img.onerror = rej; img.src = u; }); }
 
 $("#mkQR").onclick = () => {
