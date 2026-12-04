@@ -164,7 +164,6 @@ async function createOrder(req) {
 
   const mode = b.mode === "takeout" ? "takeout" : "dine";
   const table = str(b.table, 6).replace(/[^\w-]/g, "");
-  if (mode === "dine" && !table) return bad("table");
   const name = str(b.name, 40);
   if (!name) return bad("name");
   const phone = str(b.phone, 20);
@@ -231,7 +230,7 @@ async function createOrder(req) {
   const order = {
     id, no: String(n).padStart(3, "0"), at: Date.now(), status: "new", paid: false, payRef: "",
     mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table: mode === "dine" ? table : "",
-    when: mode === "dine" ? `Table ${table}` : `Pick up ${time}`, name, phone, pay, payL: PAYS[pay], note, lines, subtotal, discount, total,
+    when: mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : `Pick up ${time}`, name, phone, pay, payL: PAYS[pay], note, lines, subtotal, discount, total,
   };
   await orders().setJSON(`${day}/${uuid}`, order);
   return json(order, 201);

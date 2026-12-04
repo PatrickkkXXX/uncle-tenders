@@ -118,7 +118,7 @@ function ocard(o, isNew) {
   const nx = { new: ["prep", "Start preparing"], prep: ["ready", "Mark ready"], ready: ["done", o.mode === "dine" ? "Served" : "Picked up"] }[o.status];
   const color = o.status === "cancelled" ? "opacity:.55;border-top-color:#888" : o.status === "ready" ? "border-top-color:#137a3a" : o.status === "prep" ? "border-top-color:#f6b62b" : "";
   const tel = String(o.phone || "").replace(/[^\d+]/g, "");
-  return `<div class="oc ${isNew ? "new" : ""}" style="${color}"><div class="h"><span>${o.mode === "dine" ? `<span class="tblno">Table ${esc(o.table)}</span>` : '<span class="tblno to">Take-out</span>'} #${esc(o.no)}</span><span class="num">${peso(o.total)}</span></div>
+  return `<div class="oc ${isNew ? "new" : ""}" style="${color}"><div class="h"><span>${o.mode === "dine" ? `<span class="tblno">${o.table ? "Table " + esc(o.table) : "Dine-in"}</span>` : '<span class="tblno to">Take-out</span>'} #${esc(o.no)}</span><span class="num">${peso(o.total)}</span></div>
   <div class="m">${waitTag(o)}${o.mode === "dine" ? "" : esc(o.when) + " · "}${clock(o.at)}</div>
   <div><strong>${esc(o.name)}</strong>${tel ? ` · <a href="tel:${esc(tel)}">${esc(o.phone)}</a>` : ""}</div>
   <ul>${(o.lines || []).map((l) => `<li><strong>${esc(l.qty)}× ${esc(l.n)}</strong>${(l.o || []).length ? `<small>${l.o.map(esc).join("<br>")}</small>` : ""}</li>`).join("")}</ul>

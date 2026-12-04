@@ -198,7 +198,7 @@ function drawCart() {
   if (view === "checkout") {
     $("#dTitle").textContent = "Checkout"; const isDi = mode === "dine", S2 = slots(); if (!S2.includes(ck.time)) ck.time = S2[0]; if (!["counter", "gcash", "maya"].includes(ck.pay)) ck.pay = "counter";
     B.innerHTML = `<div class="modes" style="background:var(--surf);margin-bottom:16px" role="group" aria-label="Order type">${[["dine", "Dine-in"], ["takeout", "Take-out"]].map(([k, t]) => `<button data-cm="${k}" aria-pressed="${mode === k}" style="color:var(--ink)">${t}</button>`).join("")}</div>
-    ${isDi ? `<div class="f tablef" id="f-table"><label for="cTable">What's your table number?</label><input id="cTable" type="text" inputmode="numeric" maxlength="6" placeholder="e.g. 5" autocomplete="off" value="${esc(table)}"><small class="hint">It's on the sign on your table.</small><span class="err">Please type your table number so we can bring your food.</span></div>` : ""}
+    ${"" /* table number question removed for now; a table QR scan still sends its number quietly */}
     <div class="f" id="f-name"><label for="cName">Name for the order</label><input id="cName" type="text" maxlength="40" autocomplete="given-name" placeholder="So we can call you" value="${esc(ck.name)}"><span class="err">Add a name so we can call you</span></div>
     ${!isDi ? `<div class="f"><label for="cTime">Pick up at</label><select id="cTime">${S2.map((t) => `<option ${t === ck.time ? "selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}
     <div class="f" id="f-phone"><label for="cPhone">Mobile number <small style="color:var(--mute);font-weight:600">${SET.rewards.on ? `optional · earn a stamp on orders of ${peso(SET.rewards.minSpend)}+` : "optional"}</small></label><input id="cPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="09XX XXX XXXX" value="${esc(ck.phone)}"><span class="err">Use an 11-digit PH number like 0917 123 4567</span><div id="rewardBox"></div></div>
@@ -213,10 +213,10 @@ function drawCart() {
   if (view === "track") {
     $("#dTitle").textContent = "Your order"; const t = T0; if (!t) { view = "cart"; return drawCart(); }
     const L = t.live || t, st = L.status || "new", idx = STATUS.findIndex((s) => s[0] === st), dine = t.mode === "dine";
-    const msg = { new: ["Order received", "The kitchen has your order."], prep: ["Frying now", "Your chicken is in the fryer."], ready: [dine ? "Coming to your table" : "Ready at the counter", dine ? "Hot and on its way to you." : `Show order ${t.no} at the counter.`], done: ["Enjoy!", "Salamat for eating at Uncle Tenders."], cancelled: ["Order cancelled", "Please ask our staff at the counter."] }[st] || ["Order received", ""];
+    const msg = { new: ["Order received", "The kitchen has your order."], prep: ["Frying now", "Your chicken is in the fryer."], ready: [dine && t.table ? "Coming to your table" : "Ready at the counter", dine && t.table ? "Hot and on its way to you." : `Show order ${t.no} at the counter.`], done: ["Enjoy!", "Salamat for eating at Uncle Tenders."], cancelled: ["Order cancelled", "Please ask our staff at the counter."] }[st] || ["Order received", ""];
     const PY = SHOP.pay[t.pay] || { label: "", number: "", name: "" };
     const payBox = !t.id ? "" : L.paid ? `<div class="paybox ok"><strong>Paid</strong><span>Thank you! Payment confirmed.</span></div>`
-      : t.pay === "counter" ? `<div class="paybox"><strong>Pay at the counter</strong><span>${esc(`Tell the cashier order #${t.no}${dine ? ` (table ${t.table})` : ""} and pay ${peso(t.total)}. Cash, card or QR (GCash, Maya, bank app).`)}</span></div>`
+      : t.pay === "counter" ? `<div class="paybox"><strong>Pay at the counter</strong><span>${esc(`Tell the cashier order #${t.no}${dine && t.table ? ` (table ${t.table})` : ""} and pay ${peso(t.total)}. Cash, card or QR (GCash, Maya, bank app).`)}</span></div>`
       : L.payRef ? `<div class="paybox wait"><strong>Payment sent</strong><span>${esc(PY.label)} reference ${esc(L.payRef)}. We'll confirm it shortly.</span></div>`
       : `<div class="paybox"><strong>Pay ${peso(t.total)} with ${esc(PY.label)}</strong><span>${esc(`Send to ${PY.number} · ${PY.name}`)}</span><button class="chip" id="cpAcct" style="margin-top:8px">Copy number</button><div class="f" id="f-ref" style="margin:12px 0 0"><label for="payRef">Reference number from your ${esc(PY.label)} receipt</label><input id="payRef" type="text" inputmode="numeric" maxlength="40" autocomplete="off" placeholder="e.g. 1012 345 678901"><span class="err">Add the reference number so we can match your payment</span></div><button class="btn" id="sendRef" style="margin-top:8px;width:100%">I've paid · send reference</button></div>`;
     B.innerHTML = (t.id ? `<div class="track">${STATUS.map(([k, l], i) => `<div class="${st !== "cancelled" && i <= idx ? "on" : ""} ${i === idx && st !== "done" ? "now" : ""}">${l}</div>`).join("")}</div><div class="statusbig">${msg[0]}</div><p class="statussub">${msg[1]}</p>${payBox}` : `<div class="paybox"><strong>We couldn't reach the kitchen</strong><span>Your order was not sent. Please show this to our staff at the counter, or try again.</span></div>`)
@@ -256,7 +256,7 @@ function grab() { const v = (id) => { const e = $(id); return e ? e.value.trim()
 async function place() {
   if (busy) return; grab(); let ok = true;
   const chk = (id, c) => { const f = $(id); if (!f) return; f.classList.toggle("bad", !c); if (!c && ok) { ok = false; f.querySelector("input,textarea").focus(); } };
-  chk("#f-table", mode !== "dine" || /^[\w-]{1,6}$/.test(table)); chk("#f-name", ck.name.length > 0); chk("#f-phone", !ck.phone || /^(\+?63|0)9\d{9}$/.test(ck.phone.replace(/[\s-]/g, "")));
+  chk("#f-name", ck.name.length > 0); chk("#f-phone", !ck.phone || /^(\+?63|0)9\d{9}$/.test(ck.phone.replace(/[\s-]/g, "")));
   if (!ok) return;
   busy = true; const btn = $("#place"); btn.disabled = true; btn.textContent = "Sending to the kitchen…";
   const body = { mode, table: mode === "dine" ? table : "", name: ck.name, phone: ck.phone, time: ck.time, pay: ck.pay, note: ck.note, useReward: !!(useReward && CARD && CARD.available > 0), lines: cart.map((l) => ({ id: l.id, qty: l.qty, fl: l.fl || [], dp: l.dp || {}, note: l.note || "" })) };
@@ -268,7 +268,7 @@ async function place() {
   } catch (e) {
     const why = { no_reward: "That reward isn't available anymore.", closed: "Online ordering is paused. Please order at the counter.", sold_out: "Something in your order just sold out. Please check your order.", table: "Please add your table number.", name: "Please add your name.", phone: "Please check your mobile number." }[e.code];
     if (why) { toast(why); if (e.code === "closed" || e.code === "sold_out") await refreshState(); view = "cart"; drawCart(); }
-    else { T0 = { id: null, no: "—", mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table, when: mode === "dine" ? `Table ${table}` : `Pick up ${ck.time}`, name: ck.name, phone: ck.phone, pay: ck.pay, payL: ck.pay === "counter" ? "Pay at counter" : SHOP.pay[ck.pay].label, note: ck.note, total: total(), lines: cart.map((l) => ({ qty: l.qty, n: byId[l.id].n, t: lineTotal(l), o: opts(l) })), cart: [...cart] }; view = "track"; drawCart(); }
+    else { T0 = { id: null, no: "—", mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table, when: mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : `Pick up ${ck.time}`, name: ck.name, phone: ck.phone, pay: ck.pay, payL: ck.pay === "counter" ? "Pay at counter" : SHOP.pay[ck.pay].label, note: ck.note, total: total(), lines: cart.map((l) => ({ qty: l.qty, n: byId[l.id].n, t: lineTotal(l), o: opts(l) })), cart: [...cart] }; view = "track"; drawCart(); }
   } finally { busy = false; }
 }
 function startPoll() {

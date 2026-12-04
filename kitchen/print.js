@@ -62,7 +62,7 @@ function receiptBytes(o, opt = {}) {
   e.feed(1).bold(true).line("ORDER RECEIPT").bold(false).align(0).rule();
   if (o.rcptNo) e.two("Receipt no.", String(o.rcptNo).padStart(6, "0"));
   e.two("Date", when(o.paidAt || o.at));
-  e.bold(true).two(`Order #${o.no}`, o.mode === "dine" ? `Dine-in, table ${o.table}` : "Take-out").bold(false);
+  e.bold(true).two(`Order #${o.no}`, o.mode === "dine" ? (o.table ? `Dine-in, table ${o.table}` : "Dine-in") : "Take-out").bold(false);
   if (CFG.cashier) e.two("Cashier", CFG.cashier);
   if (o.name) e.two("Customer", o.name);
   /* items */
@@ -112,7 +112,7 @@ function receiptBytes(o, opt = {}) {
 }
 function slipBytes(o) {
   const e = new Esc(cols());
-  e.init().align(1).bold(true).size(2, 2).line(`#${o.no}`).line(o.mode === "dine" ? `TABLE ${o.table}` : "TAKE-OUT").size(1, 1).bold(false);
+  e.init().align(1).bold(true).size(2, 2).line(`#${o.no}`).line(o.mode === "dine" ? (o.table ? `TABLE ${o.table}` : "DINE-IN") : "TAKE-OUT").size(1, 1).bold(false);
   e.line(clock(o.at) + (o.mode === "dine" ? "" : " - " + o.when)).align(0).rule();
   for (const l of o.lines || []) { e.bold(true).size(1, 2).lines(`${l.qty}x ${l.n}`).size(1, 1).bold(false); (l.o || []).forEach((x) => e.lines("   " + x)); }
   if (o.note) { e.rule().bold(true).lines("NOTE: " + o.note).bold(false); }
