@@ -54,15 +54,18 @@ function renderMap() {
   const f = $("#mapFrame"); if (!f) return;
   const dest = pinOf(), E = encodeURIComponent;
   const dirflg = { driving: "d", "two-wheeler": "d", walking: "w", transit: "r" }[MAP.mode] || "d";
-  const src = MAP.from ? `https://maps.google.com/maps?saddr=${E(MAP.from)}&daddr=${E(dest)}&dirflg=${dirflg}&output=embed` : `https://maps.google.com/maps?q=${E(dest + " (Uncle Tenders)")}&z=17&output=embed`;
-  if (f.getAttribute("src") !== src) f.setAttribute("src", src);
+  const src = MAP.from ? `https://maps.google.com/maps?saddr=${E(MAP.from)}&daddr=${E("Uncle Tenders@" + dest)}&dirflg=${dirflg}&output=embed` : `https://maps.google.com/maps?q=${E(dest + " (Uncle Tenders)")}&z=17&output=embed`;
+  window.FINDUS = { pin: dest, mode: MAP.mode };
+  f.dataset.src = src; /* the Google map is only the backup for phones that can't show the 3D map */
+  if (f.closest(".mapbox").classList.contains("nomap3d") && f.getAttribute("src") !== src) f.setAttribute("src", src);
   $("#addrTxt").textContent = mapAddr(); const fa = $("#fAddr"); if (fa) fa.textContent = mapAddr();
   $("#dirLink").href = `https://www.google.com/maps/dir/?api=1&destination=${E(mapDest())}&travelmode=${MAP.mode}`;
   $("#wazeLink").href = `https://waze.com/ul?ll=${E(pinOf())}&navigate=yes`;
   document.querySelectorAll(".tmodes [data-tm]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tm === MAP.mode));
 }
-document.querySelector(".tmodes").addEventListener("click", (e) => { const b = e.target.closest("[data-tm]"); if (!b) return; MAP.mode = b.dataset.tm; renderMap(); });
+document.querySelector(".tmodes").addEventListener("click", (e) => { const b = e.target.closest("[data-tm]"); if (!b || MAP.mode === b.dataset.tm) return; MAP.mode = b.dataset.tm; renderMap(); document.dispatchEvent(new Event("findus-mode")); });
 $("#myRoute").onclick = () => {
+  if (window.MAP3D && window.MAP3D.ok) return window.MAP3D.showRoute();
   const msg = $("#routeMsg");
   if (!navigator.geolocation) { msg.textContent = "This phone can't share its location here. Use Directions in Google Maps."; return; }
   msg.textContent = "Finding where you are…"; $("#myRoute").disabled = true;
@@ -332,4 +335,32 @@ addEventListener("hashchange", () => { readHash(); setMode(mode); });
 renderStatus(); setMode(mode); renderMenu(); renderPlan(); renderBadges(); setInterval(renderStatus, 60000);
 const tr = ls.get("track", null); if (tr && tr.id && tr.at && Date.now() - tr.at < 8 * 3600e3) { T0 = tr; startPoll(); }
 refreshState(); setInterval(refreshState, 120000);
+})();
+
+/* ---------- hero logo: tilt, tap burst and fun lines ---------- */
+(() => {
+  const H = document.getElementById("hlogo"), tilt = document.getElementById("tilt"), badge = document.getElementById("heroBadge"), bub = document.getElementById("heroBubble"), tap = document.getElementById("tapMe");
+  if (!H || !badge) return;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const set = (x, y) => { tilt.style.setProperty("--ry", `${x * 16}deg`); tilt.style.setProperty("--rx", `${-y * 14}deg`); };
+  H.addEventListener("pointermove", (e) => { if (calm) return; const r = tilt.getBoundingClientRect(); set(Math.max(-1, Math.min(1, (e.clientX - r.left) / r.width * 2 - 1)), Math.max(-1, Math.min(1, (e.clientY - r.top) / r.height * 2 - 1))); });
+  H.addEventListener("pointerleave", () => set(0, 0));
+  const LINES = { en: ["Uncle knows best!", "Crispy na crispy!", "Sulit every bite!", "Sauce it up!", "Barkada time!", "Hot and fresh!", "First in Ilocos Sur!"], tl: ["Si Uncle ang bahala!", "Crispy na crispy!", "Sulit bawat kagat!", "Sawsaw pa more!", "Barkada time!", "Mainit at bagong luto!", "Una sa Ilocos Sur!"] };
+  let li = 0, hideT = 0;
+  const TD = '<svg viewBox="-20 -13 40 26"><use href="#td"/></svg>';
+  badge.addEventListener("click", () => {
+    if (tap) tap.classList.add("gone");
+    badge.classList.remove("boing"); void badge.offsetWidth; badge.classList.add("boing");
+    try { navigator.vibrate && navigator.vibrate(25); } catch (e) {}
+    const L = LINES[window.LANG === "tl" ? "tl" : "en"]; bub.textContent = L[li++ % L.length]; bub.classList.add("show");
+    clearTimeout(hideT); hideT = setTimeout(() => bub.classList.remove("show"), 1800);
+    if (calm) return;
+    for (let i = 0; i < 16; i++) {
+      const el = document.createElement("span"), tender = i % 3 === 0;
+      el.className = "pop" + (tender ? "" : " star"); if (tender) el.innerHTML = TD;
+      const a = (Math.PI * 2 * i) / 16 + Math.random() * 0.4, dist = 120 + Math.random() * 110, size = tender ? 1.4 : 0.5 + Math.random() * 0.7;
+      H.appendChild(el);
+      el.animate([{ transform: "translate(0,0) scale(.2) rotate(0deg)", opacity: 1 }, { transform: `translate(${Math.cos(a) * dist}px,${Math.sin(a) * dist - 30}px) scale(${size}) rotate(${(Math.random() - 0.5) * 540}deg)`, opacity: 1, offset: 0.7 }, { transform: `translate(${Math.cos(a) * dist * 1.1}px,${Math.sin(a) * dist + 60}px) scale(${size * 0.8}) rotate(${(Math.random() - 0.5) * 720}deg)`, opacity: 0 }], { duration: 1100 + Math.random() * 400, easing: "cubic-bezier(.2,.7,.4,1)" }).onfinish = () => el.remove();
+    }
+  });
 })();
