@@ -44,7 +44,37 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const o 
 
 
 /* hours, ticker */
-function renderStatus() { const o = UT.isOpen(), s = $("#status"); s.classList.toggle("closed", !o); s.lastElementChild.textContent = o ? `Open until ${fmt(SHOP.closeMinutes)}` : `Closed, opens ${fmt(SHOP.openMinutes)}`; $("#hours").textContent = `Open daily ${fmt(SHOP.openMinutes)} to ${fmt(SHOP.closeMinutes)}`; $("#fHours").textContent = `Daily, ${fmt(SHOP.openMinutes)} to ${fmt(SHOP.closeMinutes)}`; renderSocial(); }
+function renderStatus() { const o = UT.isOpen(), s = $("#status"); s.classList.toggle("closed", !o); s.lastElementChild.textContent = o ? `Open until ${fmt(SHOP.closeMinutes)}` : `Closed, opens ${fmt(SHOP.openMinutes)}`; $("#hours").textContent = `Open daily ${fmt(SHOP.openMinutes)} to ${fmt(SHOP.closeMinutes)}`; $("#fHours").textContent = `Daily, ${fmt(SHOP.openMinutes)} to ${fmt(SHOP.closeMinutes)}`; renderSocial(); renderMap(); }
+/* Find us: Google Maps embed, route from the customer's location, and directions links (no API key needed) */
+const MAP = { mode: "driving", from: null }, SHOP_PIN = "17.3662888,120.4825097"; /* Uncle Tenders on Google Maps */
+const pinOf = () => (SHOP.pin && /^-?\d+\.\d+,-?\d+\.\d+$/.test(SHOP.pin) ? SHOP.pin : SHOP_PIN);
+function mapDest() { return pinOf(); }
+function mapAddr() { return SHOP.address || "Poblacion Sur, Santa Maria, 2705 Ilocos Sur"; }
+function renderMap() {
+  const f = $("#mapFrame"); if (!f) return;
+  const dest = pinOf(), E = encodeURIComponent;
+  const dirflg = { driving: "d", "two-wheeler": "d", walking: "w", transit: "r" }[MAP.mode] || "d";
+  const src = MAP.from ? `https://maps.google.com/maps?saddr=${E(MAP.from)}&daddr=${E(dest)}&dirflg=${dirflg}&output=embed` : `https://maps.google.com/maps?q=${E(dest + " (Uncle Tenders)")}&z=17&output=embed`;
+  if (f.getAttribute("src") !== src) f.setAttribute("src", src);
+  $("#addrTxt").textContent = mapAddr(); const fa = $("#fAddr"); if (fa) fa.textContent = mapAddr();
+  $("#dirLink").href = `https://www.google.com/maps/dir/?api=1&destination=${E(mapDest())}&travelmode=${MAP.mode}`;
+  $("#wazeLink").href = `https://waze.com/ul?ll=${E(pinOf())}&navigate=yes`;
+  document.querySelectorAll(".tmodes [data-tm]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tm === MAP.mode));
+}
+document.querySelector(".tmodes").addEventListener("click", (e) => { const b = e.target.closest("[data-tm]"); if (!b) return; MAP.mode = b.dataset.tm; renderMap(); });
+$("#myRoute").onclick = () => {
+  const msg = $("#routeMsg");
+  if (!navigator.geolocation) { msg.textContent = "This phone can't share its location here. Use Directions in Google Maps."; return; }
+  msg.textContent = "Finding where you are…"; $("#myRoute").disabled = true;
+  navigator.geolocation.getCurrentPosition((p) => {
+    MAP.from = `${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}`; $("#myRoute").disabled = false;
+    msg.textContent = "Here's your route. Tap Directions in Google Maps for turn-by-turn navigation."; renderMap();
+    $("#mapFrame").scrollIntoView({ behavior: "smooth", block: "center" });
+  }, (err) => {
+    $("#myRoute").disabled = false;
+    msg.textContent = err && err.code === 1 ? "Location is turned off for this page. Allow it in your browser, or use Directions in Google Maps." : "Couldn't find your location. Use Directions in Google Maps instead.";
+  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+};
 /* Instagram and Facebook links (set in the kitchen Menu tab) */
 function renderSocial() {
   const OLD_FB = "https://www.facebook.com/uncletenders", NEW_FB = "https://www.facebook.com/share/18Tdt9rLy5/";

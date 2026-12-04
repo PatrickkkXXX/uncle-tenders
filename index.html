@@ -158,6 +158,19 @@ section.cat{padding-top:34px}
 .mini button{width:40px;height:44px;border:0;background:transparent;font-size:20px;font-weight:800}
 .mini span{min-width:1.6em;text-align:center;font-weight:800}
 .empty{padding:48px 0;text-align:center;color:var(--mute)}
+.findus{padding:40px 0 8px}
+.findus .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px;align-items:center}
+.findus h2{font-size:clamp(28px,4vw,40px);color:var(--red)}
+.addr{display:flex;gap:8px;align-items:flex-start;font-weight:800;font-size:18px;margin:12px 0 6px}
+.addr svg{width:24px;height:24px;flex:none;color:var(--red)}
+.tmodes{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:14px;background:var(--surf);border:1px solid var(--line);margin:6px 0 12px}
+.tmodes button{border:0;background:transparent;min-height:40px;padding:0 14px;border-radius:10px;font-weight:700}
+.tmodes button[aria-pressed=true]{background:var(--red);color:#fff}
+.fbtns{display:flex;flex-wrap:wrap;gap:8px}
+.fbtns .btn.ghost{background:#fff;color:var(--red);border:2px solid var(--red)}
+.mapbox{border-radius:20px;overflow:hidden;border:3px solid var(--red);box-shadow:0 12px 30px rgba(120,0,20,.18);background:var(--surf)}
+.mapbox iframe{display:block;width:100%;height:380px;border:0}
+@media(max-width:820px){.findus .wrap{grid-template-columns:minmax(0,1fr)}.mapbox iframe{height:320px}}
 footer{background:var(--redband);color:#ffe7e2;margin-top:40px}
 footer .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px;padding-block:36px 48px}
 footer h3{color:#fff;font-size:20px;margin-bottom:8px}
@@ -346,10 +359,28 @@ html{scroll-padding-top:176px}
 
 <main class="wrap" id="menu"><div class="empty">Loading the menu…</div></main>
 
+<section class="findus" id="findus" aria-labelledby="findH"><div class="wrap">
+  <div class="fcopy">
+    <h2 id="findH">Find us</h2>
+    <p class="addr"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span id="addrTxt" data-notr></span></p>
+    <p class="backend" style="color:var(--mute)">Tap <strong>Show my route</strong> to see the way from where you are now, or open Google Maps for step-by-step directions.</p>
+    <div class="tmodes" role="group" aria-label="How are you going?">
+      <button data-tm="driving" aria-pressed="true">Car</button><button data-tm="two-wheeler" aria-pressed="false">Motorcycle</button><button data-tm="walking" aria-pressed="false">Walk</button><button data-tm="transit" aria-pressed="false">Commute</button>
+    </div>
+    <div class="fbtns">
+      <button class="btn" id="myRoute">Show my route</button>
+      <a class="btn gold" id="dirLink" target="_blank" rel="noopener">Directions in Google Maps</a>
+      <a class="btn ghost" id="wazeLink" target="_blank" rel="noopener">Waze</a>
+    </div>
+    <p class="backend" id="routeMsg" role="status" style="color:var(--mute);min-height:1.5em"></p>
+  </div>
+  <div class="mapbox"><iframe id="mapFrame" title="Map to Uncle Tenders" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>
+</div></section>
+
 <footer><div class="wrap">
   <div><div class="flogo"><img src="/img/logo-horizontal.png" alt="Uncle Tenders" width="204" height="47"></div><p>Your GO-TO-SPOT for crispy boneless chicken tenders and sauces. The very FIRST IN ILOCOS SUR. #UncleKnowsBest</p><div class="socials" aria-label="Follow us"></div></div>
   <div><h3>How to order</h3><p>Scan the QR code on your table, pick your food, then pay at the counter or with GCash or Maya. We'll bring it to your table.</p></div>
-  <div><h3>Hours</h3><p id="fHours"></p></div>
+  <div><h3>Hours</h3><p id="fHours"></p><h3 style="margin-top:16px">Address</h3><p><a href="#findus" id="fAddr" data-notr></a></p></div>
 </div></footer>
 
 <div class="bar" id="bar"><button id="barBtn"><span id="barL">View order</span><span id="barR">₱0</span></button></div>

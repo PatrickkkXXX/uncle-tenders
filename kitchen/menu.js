@@ -45,6 +45,8 @@ function render() {
       <div class="f"><label for="mNum">Maya number</label><input id="mNum" type="text" value="${esc(W.shop.pay.maya.number)}"></div>
       <div class="f"><label for="mName">Maya account name</label><input id="mName" type="text" value="${esc(W.shop.pay.maya.name)}"></div>
       <div class="f" style="grid-column:1/-1"><label for="fbUrl">Facebook page link</label><input id="fbUrl" type="text" value="${esc(W.shop.facebook)}"></div>
+      <div class="f" style="grid-column:1/-1"><label for="shAddr">Shop address</label><input id="shAddr" type="text" value="${esc(W.shop.address || "")}"></div>
+      <div class="f" style="grid-column:1/-1"><label for="shPin">Exact map pin <small class="backend">optional. In Google Maps, press and hold on your shop, copy the numbers (like 17.36613, 120.47824) or the link, and paste here</small></label><input id="shPin" type="text" placeholder="17.36613, 120.47824" value="${esc(W.shop.pin || "")}"></div>
       <div class="f" style="grid-column:1/-1"><label for="igUser">Instagram username</label><input id="igUser" type="text" placeholder="uncle.tenders" value="${esc(W.shop.instagram || "")}"></div>
     </div></div>`;
   changed();
@@ -64,6 +66,8 @@ $("#menuBody").addEventListener("input", (e) => {
   else if (t.id === "mNum") W.shop.pay.maya.number = t.value;
   else if (t.id === "mName") W.shop.pay.maya.name = t.value;
   else if (t.id === "fbUrl") W.shop.facebook = t.value.trim();
+  else if (t.id === "shAddr") W.shop.address = t.value.trim();
+  else if (t.id === "shPin") { const v = t.value.trim(), mm = v.match(/(-?\d{1,2}\.\d{3,})[,\s]+(-?\d{1,3}\.\d{3,})/); W.shop.pin = mm ? `${mm[1]},${mm[2]}` : ""; }
   else if (t.id === "igUser") W.shop.instagram = t.value.trim().replace(/^@/, "");
   else return;
   changed();
