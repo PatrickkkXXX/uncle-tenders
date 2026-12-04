@@ -2,9 +2,10 @@
  "shop": {
   "name": "Uncle Tenders",
   "facebook": "https://www.facebook.com/uncletenders",
+  "instagram": "uncletenders",
   "messenger": "https://m.me/uncletenders",
-  "openMinutes": 600,
-  "closeMinutes": 1320,
+  "openMinutes": 690,
+  "closeMinutes": 1260,
   "pay": {
    "gcash": {
     "label": "GCash",

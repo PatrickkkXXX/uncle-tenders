@@ -37,7 +37,7 @@ class Esc {
 }
 const cols = () => (CFG.width === 80 ? 48 : 32);
 const when = (t) => new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(t));
-const PAYL = { cash: "Cash", card: "Card", gcash: "GCash", maya: "Maya", counter: "Pay at counter" };
+const PAYL = { cash: "Cash", card: "Card", qrph: "QR Ph (terminal)", gcash: "GCash", maya: "Maya", counter: "Pay at counter" };
 
 const money = (v) => "P" + (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /* VAT split of what the customer pays. Only for VAT-registered shops: a non-VAT seller must not show VAT. */
@@ -215,11 +215,12 @@ function payDialog(o) {
         <div class="f" style="margin:0"><label for="spDin">People sharing this order</label><select id="spDin">${opt(20, SP.diners)}</select></div>
         <div class="f" style="margin:0"><label for="spCnt">${SP.type === "pwd" ? "PWDs" : "Seniors"} with ID among them</label><select id="spCnt">${opt(SP.diners, SP.count)}</select></div></div>
         <div style="margin-top:10px;font-size:15px">${SP.count < SP.diners ? `Their share: ${peso(o.total)} × ${SP.count}/${SP.diners} = <strong>${peso(c.share)}</strong><br>` : ""}${vat ? `VAT exempt (12%): −${peso(c.vatEx)}<br>` : ""}20% discount: −${peso(c.d20)}<br><strong>Discount: −${peso(c.disc)}</strong></div></div>` : ""}
-      <div class="seg" role="group" aria-label="Paid by">${[["cash", "Cash"], ["card", "Card"], ["gcash", "GCash"], ["maya", "Maya"]].map(([k, l]) => `<button data-via="${k}" aria-pressed="${via === k}">${l}</button>`).join("")}</div>
+      <div class="seg" role="group" aria-label="Paid by">${[["cash", "Cash"], ["card", "Card"], ["qrph", "QR Ph"], ["gcash", "GCash"], ["maya", "Maya"]].map(([k, l]) => `<button data-via="${k}" aria-pressed="${via === k}">${l}</button>`).join("")}</div>
       ${via === "cash" ? `<div class="f"><label for="cashIn">Cash received</label><input id="cashIn" type="text" inputmode="decimal" placeholder="${D}" autocomplete="off"></div>
         <div class="chips" style="margin-bottom:12px">${[...new Set([D, Math.ceil(D / 100) * 100, Math.ceil(D / 500) * 500, Math.ceil(D / 1000) * 1000])].map((v) => `<button class="chip" data-cash="${v}">${v === D ? "Exact" : peso(v)}</button>`).join("")}</div>
         <div class="lowbar" id="changeBox" style="font-size:20px;justify-content:space-between"><span>Change (sukli)</span><strong id="changeAmt">${peso(0)}</strong></div>`
-      : via === "card" ? `<p>Charge <strong>${peso(D)}</strong> on the card terminal first, then confirm here.</p><div class="f"><label for="payNote">Approval code <small class="backend">optional</small></label><input id="payNote" type="text" maxlength="40" autocomplete="off"></div>`
+      : via === "qrph" ? `<div class="lowbar" style="display:block;font-size:17px">Type <strong style="font-size:24px">${peso(D)}</strong> on the Adaptis terminal and choose QR. The customer scans it with GCash, Maya or their bank app.</div><div class="f"><label for="payNote">Reference number from the terminal <small class="backend">optional</small></label><input id="payNote" type="text" maxlength="40" autocomplete="off"></div><p class="backend" style="margin-top:0">Tap Mark paid only after the terminal shows the payment went through.</p>`
+      : via === "card" ? `<p>Charge <strong>${peso(D)}</strong> on the Adaptis terminal first, then confirm here.</p><div class="f"><label for="payNote">Approval code <small class="backend">optional</small></label><input id="payNote" type="text" maxlength="40" autocomplete="off"></div>`
       : `${o.payRef ? `<div class="refbox" style="margin-bottom:12px">Customer sent ref no. <strong>${esc(o.payRef)}</strong>. Check it in your ${via === "maya" ? "Maya" : "GCash"} app.</div>` : ""}<div class="f"><label for="payNote">Reference number <small class="backend">optional</small></label><input id="payNote" type="text" maxlength="40" value="${esc(o.payRef || "")}" autocomplete="off"></div>`}
       <label class="toggle" style="margin:4px 8px 8px 0"><input type="checkbox" id="pPrint" ${CFG.autoReceipt ? "checked" : ""}> Print receipt</label>
       ${CFG.method !== "dialog" ? `<label class="toggle" style="margin:4px 0 8px"><input type="checkbox" id="pKick" ${autoKick(via) ? "checked" : ""}> Open cash drawer</label>` : ""}

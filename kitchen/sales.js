@@ -75,7 +75,7 @@ function render() {
   const payRows = Object.entries(pay).filter(([, v]) => v.n);
   const payHtml = `<div class="panel"><h3>${single ? "End-of-day closing" : "Payments"}</h3><div class="scroll"><table class="dt"><thead><tr><th>Method</th><th class="n">Orders</th><th class="n">Total</th><th class="n">Collected</th></tr></thead><tbody>${payRows.map(([k, v]) => `<tr><td>${PL[k] || esc(k)}</td><td class="n">${v.n}</td><td class="n">${peso(Math.round(v.s))}</td><td class="n">${peso(Math.round(v.paid))}</td></tr>`).join("") || '<tr><td colspan="4" class="backend">No orders.</td></tr>'}</tbody></table></div>
     ${(() => { const t = days.reduce((a, d) => (d.sp ? { n: a.n + d.sp.n, disc: a.disc + d.sp.disc } : a), { n: 0, disc: 0 }); return t.n ? `<p style="margin:10px 0 0">Senior citizen / PWD discounts: <strong>${peso(Math.round(t.disc))}</strong> on ${t.n} order${t.n === 1 ? "" : "s"}</p>` : ""; })()}
-    ${single ? `<p style="margin:10px 0 0"><strong>Cash drawer should have:</strong> ${peso(Math.round(via.cash || 0))} in cash sales (plus your starting cash).</p><p class="backend" style="margin:4px 0 0">Collected by: cash ${peso(Math.round(via.cash || 0))} · card ${peso(Math.round(via.card || 0))} · GCash ${peso(Math.round(via.gcash || 0))} · Maya ${peso(Math.round(via.maya || 0))}</p>` : ""}
+    ${single ? `<p style="margin:10px 0 0"><strong>Cash drawer should have:</strong> ${peso(Math.round(via.cash || 0))} in cash sales (plus your starting cash).</p><p class="backend" style="margin:4px 0 0">Collected by: cash ${peso(Math.round(via.cash || 0))} · card ${peso(Math.round(via.card || 0))} · QR Ph ${peso(Math.round(via.qrph || 0))} · GCash ${peso(Math.round(via.gcash || 0))} · Maya ${peso(Math.round(via.maya || 0))}</p>` : ""}
     ${T.unpaid ? `<p style="color:var(--red);font-weight:700">Not marked paid: ${peso(Math.round(T.unpaid))}. Check these before closing.</p>` : ""}
     <p class="backend">Dine-in ${mode.dine.n} orders (${peso(Math.round(mode.dine.s))}) · Take-out ${mode.takeout.n} orders (${peso(Math.round(mode.takeout.s))})${T.cancelled ? ` · ${T.cancelled} cancelled` : ""}${T.discount ? ` · Rewards given ${peso(T.discount)}` : ""}</p></div>`;
   /* expenses & customers */
@@ -94,7 +94,7 @@ $("#csvBtn").onclick = async () => {
   if (ym) XL.busy($("#csvBtn"), () => salesFile(ym));
 };
 const STATUS_L = { new: "New", prep: "Preparing", ready: "Ready", done: "Served / picked up", cancelled: "Cancelled" };
-const VIA_L = { cash: "Cash", card: "Card", gcash: "GCash", maya: "Maya" };
+const VIA_L = { cash: "Cash", card: "Card", qrph: "QR Ph (terminal)", gcash: "GCash", maya: "Maya" };
 async function salesFile(ym) {
   const from = ym + "-01", to = XL.monthEnd(ym);
   const [S, O] = await Promise.all([K.call(`admin/sales?from=${from}&to=${to}`), K.call(`admin/orders-range?from=${from}&to=${to}`)]);
@@ -112,16 +112,16 @@ async function salesFile(ym) {
     [b(title)], [`${days.length ? days[0].day : from} to ${days.length ? days[days.length - 1].day : to}`], [],
     ["Orders", T.orders], ["Sales", bm(T.sales)], ["Average order", m(T.orders ? T.sales / T.orders : 0)], ["Stamp card rewards given", m(T.discount)], [`Senior citizen / PWD discounts (${SPT.n} order${SPT.n === 1 ? "" : "s"})`, m(SPT.disc)],
     ["Cancelled orders", T.cancelled], ["Not paid yet", m(T.unpaid)], [],
-    [b("Money received")], ...["cash", "card", "gcash", "maya"].map((k) => [VIA_L[k], m(via[k])]),
+    [b("Money received")], ...["cash", "card", "qrph", "gcash", "maya"].map((k) => [VIA_L[k], m(via[k])]),
     ["Total received", bm(Object.values(via).reduce((a, v) => a + v, 0))], [],
     [b("Order type"), b("Orders"), b("Sales")], ["Dine-in", mode.dine.n, m(mode.dine.s)], ["Take-out", mode.takeout.n, m(mode.takeout.s)], [],
     ["Expenses this month", m(S.expenses.total)], [b("Estimated profit (sales minus expenses)"), bm(T.sales - S.expenses.total)], [],
     ["Customer ratings", S.feedback.count, S.feedback.count ? `${S.feedback.avg.toFixed(1)} stars average` : ""],
   ];
   const dname = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-PH", { weekday: "short", timeZone: "UTC" });
-  const daily = [["Date", "Day", "Orders", "Sales", "Cash", "Card", "GCash", "Maya", "Not paid", "Rewards", "Senior/PWD", "Cancelled"].map(b),
-    ...days.map((d) => [d.day, dname(d.day), d.orders, m(d.sales), m((d.via || {}).cash), m((d.via || {}).card), m((d.via || {}).gcash), m((d.via || {}).maya), m(d.unpaid), m(d.discount), m((d.sp || {}).disc), d.cancelled]),
-    [b("Total"), "", b(T.orders), bm(T.sales), bm(via.cash), bm(via.card), bm(via.gcash), bm(via.maya), bm(T.unpaid), bm(T.discount), bm(SPT.disc), b(T.cancelled)]];
+  const daily = [["Date", "Day", "Orders", "Sales", "Cash", "Card", "QR Ph", "GCash", "Maya", "Not paid", "Rewards", "Senior/PWD", "Cancelled"].map(b),
+    ...days.map((d) => [d.day, dname(d.day), d.orders, m(d.sales), m((d.via || {}).cash), m((d.via || {}).card), m((d.via || {}).qrph), m((d.via || {}).gcash), m((d.via || {}).maya), m(d.unpaid), m(d.discount), m((d.sp || {}).disc), d.cancelled]),
+    [b("Total"), "", b(T.orders), bm(T.sales), bm(via.cash), bm(via.card), bm(via.qrph), bm(via.gcash), bm(via.maya), bm(T.unpaid), bm(T.discount), bm(SPT.disc), b(T.cancelled)]];
   const irows = Object.entries(items).map(([id, v]) => [(UT.byId[id] || {}).n || id, v.q, m(v.r)]).sort((x, y) => y[2].v - x[2].v);
   const itemSheet = [["Item", "Sold", "Sales"].map(b), ...irows, [b("Total"), b(irows.reduce((a, r) => a + r[1], 0)), bm(irows.reduce((a, r) => a + r[2].v, 0))]];
   const orders = [["Date", "Time", "Order #", "Customer", "Mobile", "Type", "Table", "Items", "Reward", "Senior/PWD discount", "Total", "Status", "Paid", "Paid by", "Cash received", "Change", "Reference / approval"].map(b),
@@ -135,7 +135,7 @@ async function salesFile(ym) {
     [b("Total"), "", "", "", "", "", "", "", "", bm(spList.reduce((a, o) => a + o.sp.vatEx, 0)), bm(spList.reduce((a, o) => a + o.sp.d20, 0)), bm(spList.reduce((a, o) => a + o.sp.disc, 0)), ""]];
   await XL.download(`uncle-tenders-sales-${ym}.xlsx`, [
     { name: "Summary", widths: [40, 14, 22], rows: summary },
-    { name: "Each day", widths: [12, 7, 9, 13, 13, 13, 13, 13, 13, 12, 12, 10], rows: daily, freeze: 1 },
+    { name: "Each day", widths: [12, 7, 9, 13, 13, 13, 13, 13, 13, 13, 12, 12, 10], rows: daily, freeze: 1 },
     { name: "Items sold", widths: [34, 9, 14], rows: itemSheet, freeze: 1 },
     { name: "Orders", widths: [12, 9, 8, 18, 14, 9, 7, 60, 10, 12, 12, 18, 6, 9, 13, 11, 22], rows: orders, freeze: 1 },
     { name: "Senior & PWD", widths: [12, 8, 14, 22, 16, 10, 10, 13, 12, 12, 13, 13, 13], rows: spSheet, freeze: 1 },

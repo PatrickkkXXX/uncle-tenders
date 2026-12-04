@@ -71,7 +71,7 @@ function cleanMenu(b) {
   const sh = b.shop || {}, pay = sh.pay || {};
   const P = (x) => ({ label: S(x && x.label, 20), number: S(x && x.number, 40), name: S(x && x.name, 50) });
   const url = (u, def) => (/^https:\/\/[\w.-]+\/\S*$/.test(u || "") ? u.slice(0, 200) : def);
-  const shop = { name: S(sh.name, 40) || "Uncle Tenders", facebook: url(sh.facebook, "https://www.facebook.com/uncletenders"), messenger: url(sh.messenger, "https://m.me/uncletenders"), openMinutes: N(sh.openMinutes, 0, 1439), closeMinutes: N(sh.closeMinutes, 1, 1440), pay: { gcash: { ...P(pay.gcash), label: "GCash" }, maya: { ...P(pay.maya), label: "Maya" } } };
+  const shop = { name: S(sh.name, 40) || "Uncle Tenders", facebook: url(sh.facebook, "https://www.facebook.com/uncletenders"), instagram: (S(sh.instagram, 40).replace(/^@/, "").replace(/[^\w.]/g, "") || "uncletenders"), messenger: url(sh.messenger, "https://m.me/uncletenders"), openMinutes: N(sh.openMinutes, 0, 1439), closeMinutes: N(sh.closeMinutes, 1, 1440), pay: { gcash: { ...P(pay.gcash), label: "GCash" }, maya: { ...P(pay.maya), label: "Maya" } } };
   return { shop, flavors, dips, categories, items };
 }
 // Items, flavors and dips that can't be made because a stock item ran out.
@@ -543,7 +543,7 @@ export default async (req) => {
             o.paidAt = Date.now();
             // running receipt number, kept if the order is marked unpaid and paid again
             if (!o.rcptNo) { try { const c = await casJSON(shop(), "receiptno", (d) => { d.n++; }, { n: 0 }); o.rcptNo = c.data.n; } catch (e) { console.error("receiptno", e); } }
-            if (["cash", "card", "gcash", "maya"].includes(b.paidVia)) o.paidVia = b.paidVia;
+            if (["cash", "card", "qrph", "gcash", "maya"].includes(b.paidVia)) o.paidVia = b.paidVia;
             const num = (v) => { const x = Number(v); return Number.isFinite(x) && x >= 0 && x < 1e7 ? Math.round(x * 100) / 100 : undefined; };
             if (o.paidVia === "cash") { o.cashIn = num(b.cashIn) ?? o.total; o.change = Math.max(0, Math.round((o.cashIn - o.total) * 100) / 100); } else { delete o.cashIn; delete o.change; }
             if (typeof b.payNote === "string") o.payNote = str(b.payNote, 40);

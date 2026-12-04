@@ -16,9 +16,8 @@
    COLOUR tomato red field with halftone, fried-gold support, warm peach photo ground; dark is the same at night
    TYPE Archivo Black for box lettering + Figtree for reading
    LAYOUT customer: red hero with photo fan, ticker, planner, sticky categories, photo cards, cart drawer, live order tracker. Owner (#owner): stats row, ticket rail by status, best sellers and menu controls */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#130b09);--ink:light-dark(#1f1210,#f7ece6);--mute:light-dark(#6d5a55,#bfa9a1);--line:light-dark(#eadfd9,#3a2a25);--surf:light-dark(#f8f2ee,#1e1411);--card:light-dark(#ffffff,#1a110e);--red:light-dark(#d1221a,#e2392e);--redband:light-dark(#c81f17,#7e130e);--reddeep:light-dark(#951510,#4d0b08);--gold:#f6b62b;--goldsoft:light-dark(#fff1c9,#2e220a);--peach:light-dark(#f6dcc0,#3a281c);--ok:light-dark(#137a3a,#56d18a);--blue:light-dark(#1d5fd1,#7fb0ff)}
+:root{color-scheme:light;--bg:light-dark(#ffffff,#130b09);--ink:light-dark(#1f1210,#f7ece6);--mute:light-dark(#6d5a55,#bfa9a1);--line:light-dark(#eadfd9,#3a2a25);--surf:light-dark(#f8f2ee,#1e1411);--card:light-dark(#ffffff,#1a110e);--red:#c6001f;--redband:#c6001f;--reddeep:#8f0016;--gold:#feec0b;--goldsoft:light-dark(#fff1c9,#2e220a);--peach:light-dark(#f6dcc0,#3a281c);--ok:light-dark(#137a3a,#56d18a);--blue:light-dark(#1d5fd1,#7fb0ff)}
 :root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:128px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
@@ -32,7 +31,7 @@ button{cursor:pointer}
 .top{position:sticky;top:0;z-index:30;background:var(--redband);color:#fff;border-bottom:1px solid rgba(0,0,0,.15)}
 .top .wrap{display:flex;align-items:center;gap:12px;height:60px}
 .logo{display:flex;align-items:center;gap:10px;font-family:"Archivo Black",sans-serif;font-size:19px;color:#fff;text-decoration:none;white-space:nowrap}
-.logo svg{width:36px;height:36px;flex:none}
+.logo img{height:33px;width:auto;background:#fff;border-radius:9px;padding:4px 8px;box-sizing:content-box}
 .top .sp{flex:1}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:99px;font-size:13px;font-weight:700;background:rgba(255,255,255,.16);white-space:nowrap}
 .pill i{width:8px;height:8px;border-radius:50%;background:#7dff9e}
@@ -46,11 +45,33 @@ button{cursor:pointer}
 .hcopy{padding:40px 0 44px}
 .hero h1{font-size:clamp(46px,7vw,88px);line-height:.92}
 .hero h1 span{display:block;color:var(--gold)}
+.hero h1 .loc{font-size:.5em;line-height:1.1;margin-top:.35em}
 .hero p.lead{font-size:18px;margin:16px 0 20px;max-width:30em;color:#ffe9e4}
 .modes{display:inline-flex;background:var(--reddeep);border-radius:14px;padding:4px;gap:4px;flex-wrap:wrap}
 .modes button{border:0;background:transparent;color:#ffd9d3;font-weight:700;height:44px;padding:0 16px;border-radius:10px}
 .modes button[aria-pressed=true]{background:#fff;color:#a3170f}
 .hcta{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.hhours{display:inline-flex;align-items:center;gap:8px;margin:14px 0 0;padding:6px 14px 6px 10px;border-radius:99px;background:rgba(0,0,0,.18);font-weight:700;font-size:16px;color:#fff}
+.hhours svg{width:20px;height:20px;color:var(--gold)}
+.socials{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.soc{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px 0 10px;border-radius:99px;background:#fff;color:var(--red)!important;font-weight:800;text-decoration:none;font-size:15px}
+.soc svg{width:20px;height:20px}
+.soc:hover{background:var(--gold);color:#2a1700!important}
+.flogo img{background:#fff;border-radius:12px;padding:8px 12px;box-sizing:content-box;height:47px;width:auto;margin-bottom:10px}
+/* hero logo motion */
+.hlogo{position:relative;height:400px;display:grid;place-items:center}
+.hlogo .rays{position:absolute;width:520px;height:520px;border-radius:50%;background:repeating-conic-gradient(from 0deg,rgba(254,236,11,.22) 0 9deg,transparent 9deg 22.5deg);-webkit-mask:radial-gradient(circle,#000 30%,transparent 68%);mask:radial-gradient(circle,#000 30%,transparent 68%);animation:spin 28s linear infinite}
+.hlogo .badge{position:relative;z-index:1;width:min(92%,440px);background:#fff;border-radius:26px;padding:26px 28px;box-shadow:0 22px 50px rgba(60,0,8,.45),0 0 0 6px var(--gold);overflow:hidden;animation:pop .9s cubic-bezier(.2,1.4,.4,1) both,float 4s ease-in-out .9s infinite}
+.hlogo .badge img{width:100%;height:auto}
+.hlogo .shine{position:absolute;inset:-20% auto -20% -40%;width:30%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.85),transparent);transform:skewX(-18deg);animation:shine 3.6s ease-in-out 1.2s infinite}
+.hlogo .spark{position:absolute;width:16px;height:16px;background:var(--gold);clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:twinkle 2.4s ease-in-out infinite}
+.hlogo .s1{top:14%;left:12%}.hlogo .s2{top:20%;right:10%;width:22px;height:22px;animation-delay:.8s}.hlogo .s3{bottom:16%;left:22%;width:12px;height:12px;animation-delay:1.5s}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pop{0%{transform:scale(.3) rotate(-12deg);opacity:0}100%{transform:scale(1) rotate(-3deg);opacity:1}}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-12px) rotate(-1deg)}}
+@keyframes shine{0%{left:-40%}55%,100%{left:130%}}
+@keyframes twinkle{0%,100%{transform:scale(.4) rotate(0);opacity:.3}50%{transform:scale(1.1) rotate(45deg);opacity:1}}
+@media(prefers-reduced-motion:reduce){.hlogo .rays,.hlogo .badge,.hlogo .shine,.hlogo .spark{animation:none}.hlogo .badge{transform:rotate(-3deg)}}
 .hmeta{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:16px;font-size:14px;color:#ffe2dc}
 .hmeta a{color:#fff;font-weight:700}
 .collage{position:relative;height:430px}
@@ -209,7 +230,7 @@ textarea{min-height:64px;resize:vertical}
 .paybox.ok{background:color-mix(in srgb,var(--ok) 14%,var(--bg));border-color:var(--ok)}
 .paybox.wait{background:var(--surf);border-color:var(--line)}
 .qrgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
-.qrc{background:#fff;color:#1f1210;border-radius:14px;padding:14px;text-align:center;border:2px solid #c81f17}
+.qrc{background:#fff;color:#1f1210;border-radius:14px;padding:14px;text-align:center;border:2px solid #c6001f}
 .qrc .q{display:grid;place-items:center;margin:8px 0}
 .qrc .q svg{width:150px;height:150px}
 .qrc strong{font-family:"Archivo Black",sans-serif;font-size:22px;font-weight:400;display:block}
@@ -248,7 +269,7 @@ textarea{min-height:64px;resize:vertical}
 .sticker{top:0;left:0;right:auto;bottom:auto}
 .hero .wrap{grid-template-columns:minmax(0,1fr);gap:0}
 .hcopy{padding:26px 0 6px}
-.collage{height:300px;margin-bottom:10px}
+.hlogo{height:250px;margin:6px 0 14px}.hlogo .rays{width:360px;height:360px}.hlogo .badge{width:min(88%,340px);padding:18px 20px}
 .sticker{width:96px;height:96px;font-size:12px}.sticker b{font-size:22px}
 .search{flex:1 1 100%}
 .nav .wrap{flex-wrap:wrap;gap:8px}
@@ -263,13 +284,13 @@ html{scroll-padding-top:176px}
 .code{top:8px;left:8px;font-size:12px}
 .tag,.incart{position:static;align-self:flex-start;font-size:12px;margin-bottom:2px}
 }
-@media(max-width:420px){.logo span{display:none}.pays{grid-template-columns:minmax(0,1fr)}.card .art{width:112px}}
+@media(max-width:420px){.logo img{height:26px}.pays{grid-template-columns:minmax(0,1fr)}.card .art{width:112px}}
 
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="logo" href="#top" aria-label="Uncle Tenders home"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#f6b62b"/><use href="#td" transform="translate(20 22) rotate(-18) scale(.95)"/></svg><span>Uncle Tenders</span></a>
+  <a class="logo" href="#top" aria-label="Uncle Tenders home"><img src="/img/logo.svg" alt="Uncle Tenders" width="132" height="33"></a>
   <span class="pill" id="status"><i></i><span>Checking hours</span></span>
   <span class="sp"></span>
   <button class="langbtn" id="langBtn" data-notr aria-label="Switch language"><span class="lfull">Tagalog</span><span class="lshort">TL</span></button>
@@ -278,20 +299,21 @@ html{scroll-padding-top:176px}
 
 <section class="hero" id="top"><div class="wrap">
   <div class="hcopy">
-    <h1>Uncle Tenders <span>Crispy. Boneless. Sulit.</span></h1>
+    <h1>UNCLE KNOWS BEST <span class="loc">Santa Maria Ilocos Sur</span></h1>
+    <p class="hhours"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span id="hours"></span></p>
     <p class="lead">Golden boneless chicken in rice meals, flock boxes and barkada bundles. Order from your phone, pay at the counter or online, and we bring it hot.</p>
     <div class="modes" role="group" aria-label="Dine-in or take-out">
       <button data-mode="dine" aria-pressed="true">Dine-in</button>
       <button data-mode="takeout" aria-pressed="false">Take-out</button>
     </div>
     <div class="hcta"><a class="btn white" href="#value">See the menu</a><button class="btn gold" id="myCard">My stamp card</button><button class="btn gold" id="myOrder" hidden>Track my order</button><button class="btn gold" id="again" hidden>Order your last one again</button></div>
-    <div class="hmeta"><span id="hours"></span><span id="waitTxt" hidden></span><a id="fbLink" href="https://www.facebook.com/uncletenders">facebook.com/uncletenders</a><span id="tablePill"></span></div>
+    <div class="socials" aria-label="Follow us"></div>
+    <div class="hmeta"><span id="waitTxt" hidden></span><span id="tablePill"></span></div>
   </div>
-  <div class="collage" aria-hidden="true">
-    <figure class="ph p3"><img src="/img/C1.jpg" alt=""><figcaption>C1 Flock Box <b>₱215</b></figcaption></figure>
-    <figure class="ph p2"><img src="/img/R1.jpg" alt=""><figcaption>R1 Rice Meal <b>₱175</b></figcaption></figure>
-    <figure class="ph p1"><img src="/img/C3.jpg" alt=""><figcaption>C3 Flock Box Loaded <b>₱280</b></figcaption></figure>
-    <div class="sticker"><span>Meals from<b>₱175</b></span></div>
+  <div class="hlogo" aria-hidden="true">
+    <div class="rays"></div>
+    <div class="badge"><img src="/img/logo.svg" alt=""><i class="shine"></i></div>
+    <span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span>
   </div>
 </div></section>
 <div class="ticker" aria-hidden="true"><div id="tick"></div></div>
@@ -323,13 +345,12 @@ html{scroll-padding-top:176px}
 <main class="wrap" id="menu"><div class="empty">Loading the menu…</div></main>
 
 <footer><div class="wrap">
-  <div><h3>Uncle Tenders</h3><p>Boneless fried chicken, rice meals, flock boxes and barkada bundles.</p><p><a href="https://www.facebook.com/uncletenders">facebook.com/uncletenders</a></p></div>
+  <div><div class="flogo"><img src="/img/logo.svg" alt="Uncle Tenders" width="190" height="47"></div><p>Your GO-TO-SPOT for crispy boneless chicken tenders and sauces. The very FIRST IN ILOCOS SUR. #UncleKnowsBest</p><div class="socials" aria-label="Follow us"></div></div>
   <div><h3>How to order</h3><p>Scan the QR code on your table, pick your food, then pay at the counter or with GCash or Maya. We'll bring it to your table.</p></div>
   <div><h3>Hours</h3><p id="fHours"></p></div>
 </div></footer>
 
 <div class="bar" id="bar"><button id="barBtn"><span id="barL">View order</span><span id="barR">₱0</span></button></div>
-<button class="callbtn" id="callBtn" hidden>Call staff</button>
 <div class="toast" id="toast" role="status"></div>
 
 <div class="modal" id="cardM" role="dialog" aria-modal="true" aria-labelledby="cardT" hidden><div class="dlg">
