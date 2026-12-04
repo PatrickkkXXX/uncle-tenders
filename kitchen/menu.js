@@ -45,7 +45,7 @@ function render() {
       <div class="f"><label for="mNum">Maya number</label><input id="mNum" type="text" value="${esc(W.shop.pay.maya.number)}"></div>
       <div class="f"><label for="mName">Maya account name</label><input id="mName" type="text" value="${esc(W.shop.pay.maya.name)}"></div>
       <div class="f" style="grid-column:1/-1"><label for="fbUrl">Facebook page link</label><input id="fbUrl" type="text" value="${esc(W.shop.facebook)}"></div>
-      <div class="f" style="grid-column:1/-1"><label for="igUser">Instagram username</label><input id="igUser" type="text" placeholder="uncletenders" value="${esc(W.shop.instagram || "")}"></div>
+      <div class="f" style="grid-column:1/-1"><label for="igUser">Instagram username</label><input id="igUser" type="text" placeholder="uncle.tenders" value="${esc(W.shop.instagram || "")}"></div>
     </div></div>`;
   changed();
 }

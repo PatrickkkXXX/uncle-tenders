@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Uncle Tenders Menu</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/img/icon-180.png">
 <meta name="description" content="Order Uncle Tenders boneless fried chicken from your table.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,7 +33,7 @@ button{cursor:pointer}
 .top{position:sticky;top:0;z-index:30;background:var(--redband);color:#fff;border-bottom:1px solid rgba(0,0,0,.15)}
 .top .wrap{display:flex;align-items:center;gap:12px;height:60px}
 .logo{display:flex;align-items:center;gap:10px;font-family:"Archivo Black",sans-serif;font-size:19px;color:#fff;text-decoration:none;white-space:nowrap}
-.logo img{height:33px;width:auto;background:#fff;border-radius:9px;padding:4px 8px;box-sizing:content-box}
+.logo video{display:block;height:46px;width:138px;object-fit:cover;background:#fff;border-radius:10px}
 .top .sp{flex:1}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:99px;font-size:13px;font-weight:700;background:rgba(255,255,255,.16);white-space:nowrap}
 .pill i{width:8px;height:8px;border-radius:50%;background:#7dff9e}
@@ -61,7 +63,7 @@ button{cursor:pointer}
 /* hero logo motion */
 .hlogo{position:relative;height:400px;display:grid;place-items:center}
 .hlogo .rays{position:absolute;width:520px;height:520px;border-radius:50%;background:repeating-conic-gradient(from 0deg,rgba(254,236,11,.22) 0 9deg,transparent 9deg 22.5deg);-webkit-mask:radial-gradient(circle,#000 30%,transparent 68%);mask:radial-gradient(circle,#000 30%,transparent 68%);animation:spin 28s linear infinite}
-.hlogo .badge{position:relative;z-index:1;width:min(92%,440px);background:#fff;border-radius:26px;padding:26px 28px;box-shadow:0 22px 50px rgba(60,0,8,.45),0 0 0 6px var(--gold);overflow:hidden;animation:pop .9s cubic-bezier(.2,1.4,.4,1) both,float 4s ease-in-out .9s infinite}
+.hlogo .badge{position:relative;z-index:1;width:min(80%,380px);background:#fff;border-radius:26px;padding:26px 28px;box-shadow:0 22px 50px rgba(60,0,8,.45),0 0 0 6px var(--gold);overflow:hidden;animation:pop .9s cubic-bezier(.2,1.4,.4,1) both,float 4s ease-in-out .9s infinite}
 .hlogo .badge img{width:100%;height:auto}
 .hlogo .shine{position:absolute;inset:-20% auto -20% -40%;width:30%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.85),transparent);transform:skewX(-18deg);animation:shine 3.6s ease-in-out 1.2s infinite}
 .hlogo .spark{position:absolute;width:16px;height:16px;background:var(--gold);clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:twinkle 2.4s ease-in-out infinite}
@@ -269,7 +271,7 @@ textarea{min-height:64px;resize:vertical}
 .sticker{top:0;left:0;right:auto;bottom:auto}
 .hero .wrap{grid-template-columns:minmax(0,1fr);gap:0}
 .hcopy{padding:26px 0 6px}
-.hlogo{height:250px;margin:6px 0 14px}.hlogo .rays{width:360px;height:360px}.hlogo .badge{width:min(88%,340px);padding:18px 20px}
+.hlogo{height:250px;margin:6px 0 14px}.hlogo .rays{width:360px;height:360px}.hlogo .badge{width:min(74%,280px);padding:16px 18px}
 .sticker{width:96px;height:96px;font-size:12px}.sticker b{font-size:22px}
 .search{flex:1 1 100%}
 .nav .wrap{flex-wrap:wrap;gap:8px}
@@ -284,13 +286,13 @@ html{scroll-padding-top:176px}
 .code{top:8px;left:8px;font-size:12px}
 .tag,.incart{position:static;align-self:flex-start;font-size:12px;margin-bottom:2px}
 }
-@media(max-width:420px){.logo img{height:26px}.pays{grid-template-columns:minmax(0,1fr)}.card .art{width:112px}}
+@media(max-width:420px){.logo video{height:40px;width:120px}.pays{grid-template-columns:minmax(0,1fr)}.card .art{width:112px}}
 
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="logo" href="#top" aria-label="Uncle Tenders home"><img src="/img/logo.svg" alt="Uncle Tenders" width="132" height="33"></a>
+  <a class="logo" href="#top" aria-label="Uncle Tenders home"><video id="logoVid" src="/img/logo-anim.mp4" poster="/img/logo-anim-poster.jpg" autoplay muted playsinline preload="auto" width="138" height="46" aria-hidden="true"></video></a>
   <span class="pill" id="status"><i></i><span>Checking hours</span></span>
   <span class="sp"></span>
   <button class="langbtn" id="langBtn" data-notr aria-label="Switch language"><span class="lfull">Tagalog</span><span class="lshort">TL</span></button>
@@ -312,7 +314,7 @@ html{scroll-padding-top:176px}
   </div>
   <div class="hlogo" aria-hidden="true">
     <div class="rays"></div>
-    <div class="badge"><img src="/img/logo.svg" alt=""><i class="shine"></i></div>
+    <div class="badge"><img src="/img/logo-stacked.png" alt="" width="800" height="562"><i class="shine"></i></div>
     <span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span>
   </div>
 </div></section>
@@ -345,7 +347,7 @@ html{scroll-padding-top:176px}
 <main class="wrap" id="menu"><div class="empty">Loading the menu…</div></main>
 
 <footer><div class="wrap">
-  <div><div class="flogo"><img src="/img/logo.svg" alt="Uncle Tenders" width="190" height="47"></div><p>Your GO-TO-SPOT for crispy boneless chicken tenders and sauces. The very FIRST IN ILOCOS SUR. #UncleKnowsBest</p><div class="socials" aria-label="Follow us"></div></div>
+  <div><div class="flogo"><img src="/img/logo-horizontal.png" alt="Uncle Tenders" width="204" height="47"></div><p>Your GO-TO-SPOT for crispy boneless chicken tenders and sauces. The very FIRST IN ILOCOS SUR. #UncleKnowsBest</p><div class="socials" aria-label="Follow us"></div></div>
   <div><h3>How to order</h3><p>Scan the QR code on your table, pick your food, then pay at the counter or with GCash or Maya. We'll bring it to your table.</p></div>
   <div><h3>Hours</h3><p id="fHours"></p></div>
 </div></footer>
@@ -379,6 +381,7 @@ html{scroll-padding-top:176px}
 
 <script src="/i18n.js"></script>
 <script src="/common.js"></script>
+<script>(function(){var v=document.getElementById("logoVid");if(!v)return;if(matchMedia("(prefers-reduced-motion: reduce)").matches){v.removeAttribute("autoplay");v.pause();}else{var p=v.play();if(p&&p.catch)p.catch(function(){});}})();</script>
 <script src="/app.js"></script>
 </body>
 </html>

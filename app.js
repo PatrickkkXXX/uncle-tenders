@@ -47,7 +47,10 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const o 
 function renderStatus() { const o = UT.isOpen(), s = $("#status"); s.classList.toggle("closed", !o); s.lastElementChild.textContent = o ? `Open until ${fmt(SHOP.closeMinutes)}` : `Closed, opens ${fmt(SHOP.openMinutes)}`; $("#hours").textContent = `Open daily ${fmt(SHOP.openMinutes)} to ${fmt(SHOP.closeMinutes)}`; $("#fHours").textContent = `Daily, ${fmt(SHOP.openMinutes)} to ${fmt(SHOP.closeMinutes)}`; renderSocial(); }
 /* Instagram and Facebook links (set in the kitchen Menu tab) */
 function renderSocial() {
-  const ig = String(SHOP.instagram || "uncletenders").replace(/^@/, ""), fb = SHOP.facebook || "https://www.facebook.com/uncletenders", fbName = (fb.match(/facebook\.com\/([^/?#]+)/) || [0, "uncletenders"])[1];
+  const OLD_FB = "https://www.facebook.com/uncletenders", NEW_FB = "https://www.facebook.com/share/18Tdt9rLy5/";
+  const ig = String(SHOP.instagram && SHOP.instagram !== "uncletenders" ? SHOP.instagram : "uncle.tenders").replace(/^@/, "");
+  const fb = !SHOP.facebook || SHOP.facebook === OLD_FB ? NEW_FB : SHOP.facebook;
+  const slug = (fb.match(/facebook\.com\/([^/?#]+)/) || [])[1], fbName = slug && !/^(share|profile\.php|people|pages)$/.test(slug) ? slug : "Uncle Tenders";
   const IG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.6" cy="6.4" r="1.4" fill="currentColor"/></svg>';
   const FB = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.6 21.5v-8h2.7l.4-3.2h-3.1V8.3c0-.9.3-1.6 1.6-1.6h1.7V3.9c-.3 0-1.3-.1-2.5-.1-2.4 0-4.1 1.5-4.1 4.2v2.3H7.6v3.2h2.7v8z"/></svg>';
   const html = `<a class="soc" href="https://www.instagram.com/${encodeURIComponent(ig)}/" target="_blank" rel="noopener">${IG}<span data-notr>@${esc(ig)}</span></a><a class="soc" href="${esc(fb)}" target="_blank" rel="noopener">${FB}<span data-notr>${esc(fbName)}</span></a>`;
