@@ -94,10 +94,12 @@ function receiptBytes(o, opt = {}) {
     else if (o.payRef && via !== "cash") e.two("Ref no.", o.payRef);
   } else e.bold(true).line("NOT YET PAID").bold(false);
   /* VAT summary */
-  const V = vatSplit(o, vat);
-  e.rule();
-  if (V) { e.two("VATable sales", money(V.vatable)); e.two("VAT-exempt sales", money(V.exempt)); e.two("Zero-rated sales", money(V.zero)); e.two("VAT amount (12%)", money(V.vatAmt)); }
-  else e.align(1).line("NON-VAT REGISTERED").align(0);
+  if (CFG.vatLines !== false) { /* switch: Settings > Receipt printer > Print VAT breakdown */
+    const V = vatSplit(o, vat);
+    e.rule();
+    if (V) { e.two("VATable sales", money(V.vatable)); e.two("VAT-exempt sales", money(V.exempt)); e.two("Zero-rated sales", money(V.zero)); e.two("VAT amount (12%)", money(V.vatAmt)); }
+    else e.align(1).line("NON-VAT REGISTERED").align(0);
+  }
   /* senior / PWD details */
   const blank = (lab) => lab + "_".repeat(Math.max(4, cols() - lab.length));
   if (sp) { e.rule().two(`${sp.type === "pwd" ? "PWD" : "SC"} ID no.`, sp.idNo); if (sp.name) e.two("Name", sp.name); else e.line(blank("Name: ")); e.feed(1).line(blank("Signature: ")); }
@@ -271,6 +273,7 @@ function renderSettings() {
     <option value="off" ${CFG.drawerMode === "off" ? "selected" : ""}>Off: use the Open drawer button</option></select>
     <small class="backend">${CFG.method === "dialog" ? "The print window can't open the drawer. Use Bluetooth or RawBT." : "You can still untick \"Open cash drawer\" on a single payment. The drawer cable must be plugged into the printer."}</small></div>
   <label class="toggle" style="margin:0 8px 8px 0"><input type="checkbox" id="pAutoR" ${CFG.autoReceipt ? "checked" : ""}> Print receipt when marked paid</label>
+  <label class="toggle" style="margin:0 8px 8px 0"><input type="checkbox" id="pVatLines" ${CFG.vatLines !== false ? "checked" : ""}> Print VAT breakdown (VATable sales, VAT amount)</label>
   <label class="toggle" style="margin:0 8px 8px 0"><input type="checkbox" id="pSoldTo" ${CFG.soldTo !== false ? "checked" : ""}> Print "Sold to / Address / TIN" lines</label>
   <label class="toggle" style="margin:0 0 8px"><input type="checkbox" id="pAutoS" ${CFG.autoSlip ? "checked" : ""}> Print a kitchen slip for every new order</label>
   ${CFG.autoSlip && CFG.method !== "bt" ? '<p class="backend">Automatic kitchen slips only work with the Bluetooth method. With other methods, tap "Slip" on the order.</p>' : ""}
@@ -279,7 +282,7 @@ function renderSettings() {
   const bind = (id, k, fn) => { const el = $(id); if (el) el.onchange = () => { CFG[k] = fn(el); saveCfg(); renderSettings(); }; };
   bind("#pMethod", "method", (el) => el.value); bind("#pWidth", "width", (el) => +el.value); bind("#pCopies", "copies", (el) => +el.value);
   bind("#pAutoR", "autoReceipt", (el) => el.checked); bind("#pDrawerMode", "drawerMode", (el) => el.value); bind("#pAutoS", "autoSlip", (el) => el.checked);
-  bind("#pSoldTo", "soldTo", (el) => el.checked);
+  bind("#pSoldTo", "soldTo", (el) => el.checked); bind("#pVatLines", "vatLines", (el) => el.checked);
   $("#pCashier").oninput = (e) => { CFG.cashier = e.target.value.trim(); saveCfg(); };
   $("#pHeader").oninput = (e) => { CFG.header = e.target.value; saveCfg(); };
   $("#pFooter").oninput = (e) => { CFG.footer = e.target.value; saveCfg(); };
