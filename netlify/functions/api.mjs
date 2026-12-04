@@ -109,7 +109,7 @@ async function popular(today) {
 const DEFAULT_REWARDS = { on: true, needed: 10, minSpend: 150, value: 175 };
 async function getSettings() {
   const s = (await shop().get("settings", { type: "json" })) || {};
-  return { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {}, promo: s.promo || "", wait: s.wait || 0, rewards: { ...DEFAULT_REWARDS, ...(s.rewards || {}) }, vat: !!s.vat, biz: s.biz || {} };
+  return { accepting: s.accepting !== false, soldOut: s.soldOut || {}, photos: s.photos || {}, promo: s.promo || "", wait: s.wait || 0, rewards: { ...DEFAULT_REWARDS, ...(s.rewards || {}) }, vat: !!s.vat, biz: s.biz || {}, tables: !!s.tables };
 }
 const normPhone = (p) => { const d = String(p || "").replace(/[^\d]/g, ""); if (/^639\d{9}$/.test(d)) return "0" + d.slice(2); return /^09\d{9}$/.test(d) ? d : ""; };
 const hourOf = (t) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", hour: "numeric", hourCycle: "h23" }).format(new Date(t))) % 24;
@@ -165,6 +165,7 @@ async function createOrder(req) {
   const mode = b.mode === "takeout" ? "takeout" : "dine";
   const table = str(b.table, 6).replace(/[^\w-]/g, "");
   const name = str(b.name, 40);
+  if (mode === "dine" && settings.tables && !table) return bad("table"); /* only when table numbers are switched on */
   if (!name) return bad("name");
   const phone = str(b.phone, 20);
   if (phone && !/^(\+?63|0)9\d{9}$/.test(phone.replace(/[\s-]/g, ""))) return bad("phone");
@@ -750,6 +751,7 @@ export default async (req) => {
         if (typeof b.accepting === "boolean") s.accepting = b.accepting;
         if (typeof b.promo === "string") s.promo = str(b.promo, 140);
         if (typeof b.vat === "boolean") s.vat = b.vat;
+        if (typeof b.tables === "boolean") s.tables = b.tables;
         if (b.biz && typeof b.biz === "object") s.biz = { trade: str(b.biz.trade, 60), owner: str(b.biz.owner, 80), address: str(b.biz.address, 200), tin: str(b.biz.tin, 25), branch: str(b.biz.branch, 10), phone: str(b.biz.phone, 40) };
         if (b.wait !== undefined) s.wait = Math.max(0, Math.min(180, parseInt(b.wait) || 0));
         if (b.rewards && typeof b.rewards === "object") {

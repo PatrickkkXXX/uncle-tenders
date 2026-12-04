@@ -198,7 +198,7 @@ function drawCart() {
   if (view === "checkout") {
     $("#dTitle").textContent = "Checkout"; const isDi = mode === "dine", S2 = slots(); if (!S2.includes(ck.time)) ck.time = S2[0]; if (!["counter", "gcash", "maya"].includes(ck.pay)) ck.pay = "counter";
     B.innerHTML = `<div class="modes" style="background:var(--surf);margin-bottom:16px" role="group" aria-label="Order type">${[["dine", "Dine-in"], ["takeout", "Take-out"]].map(([k, t]) => `<button data-cm="${k}" aria-pressed="${mode === k}" style="color:var(--ink)">${t}</button>`).join("")}</div>
-    ${"" /* table number question removed for now; a table QR scan still sends its number quietly */}
+    ${isDi && SET.tables ? `<div class="f tablef" id="f-table"><label for="cTable">What's your table number?</label><input id="cTable" type="text" inputmode="numeric" maxlength="6" placeholder="e.g. 5" autocomplete="off" value="${esc(table)}"><small class="hint">It's on the sign on your table.</small><span class="err">Please type your table number so we can bring your food.</span></div>` : "" /* shown only when Table numbers is on in the kitchen Settings */}
     <div class="f" id="f-name"><label for="cName">Name for the order</label><input id="cName" type="text" maxlength="40" autocomplete="given-name" placeholder="So we can call you" value="${esc(ck.name)}"><span class="err">Add a name so we can call you</span></div>
     ${!isDi ? `<div class="f"><label for="cTime">Pick up at</label><select id="cTime">${S2.map((t) => `<option ${t === ck.time ? "selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}
     <div class="f" id="f-phone"><label for="cPhone">Mobile number <small style="color:var(--mute);font-weight:600">${SET.rewards.on ? `optional · earn a stamp on orders of ${peso(SET.rewards.minSpend)}+` : "optional"}</small></label><input id="cPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="09XX XXX XXXX" value="${esc(ck.phone)}"><span class="err">Use an 11-digit PH number like 0917 123 4567</span><div id="rewardBox"></div></div>
@@ -256,6 +256,7 @@ function grab() { const v = (id) => { const e = $(id); return e ? e.value.trim()
 async function place() {
   if (busy) return; grab(); let ok = true;
   const chk = (id, c) => { const f = $(id); if (!f) return; f.classList.toggle("bad", !c); if (!c && ok) { ok = false; f.querySelector("input,textarea").focus(); } };
+  chk("#f-table", !SET.tables || mode !== "dine" || /^[\w-]{1,6}$/.test(table));
   chk("#f-name", ck.name.length > 0); chk("#f-phone", !ck.phone || /^(\+?63|0)9\d{9}$/.test(ck.phone.replace(/[\s-]/g, "")));
   if (!ok) return;
   busy = true; const btn = $("#place"); btn.disabled = true; btn.textContent = "Sending to the kitchen…";
@@ -327,6 +328,7 @@ async function refreshState() {
   $("#promo").hidden = !SET.promo; $("#promo").textContent = SET.promo || "";
   $("#waitTxt").hidden = !SET.wait; $("#waitTxt").textContent = SET.wait ? `Usual wait: about ${SET.wait} min` : "";
   $("#myCard").hidden = !(SET.rewards && SET.rewards.on);
+  document.body.classList.toggle("tables-on", !!SET.tables);
   renderMenu(); renderPlan(); renderBadges();
   if (isShown($("#drawer")) && view === "cart") drawCart();
 }

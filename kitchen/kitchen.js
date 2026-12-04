@@ -98,6 +98,7 @@ function beep() { if (!audio || !$("#sound").checked) return; try { const o = au
 $("#sound").onchange = (e) => { if (e.target.checked && !audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); beep(); } catch (err) {} } };
 $("#day").onchange = (e) => { DAY = e.target.value || dayKey(Date.now()); seen = null; $("#dayTitle").textContent = DAY === dayKey(Date.now()) ? "Today's orders" : `Orders for ${DAY}`; loadOrders(); };
 $("#saveOrdering").onclick = async () => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { wait: $("#waitIn").value, promo: $("#promoIn").value } }); renderSide(); toast("Saved. Customers see it on their next refresh"); } catch (e) { toast("Could not save"); } };
+($("#tablesOn") || {}).onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { tables: e.target.checked } }); renderSide(); toast(e.target.checked ? "Table numbers on" : "Table numbers off"); } catch (err) { e.target.checked = !e.target.checked; toast("Could not save"); } };
 ($("#vatReg") || {}).onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { vat: e.target.checked } }); toast("Saved"); } catch (err) { e.target.checked = !e.target.checked; toast("Could not save"); } };
 ($("#saveBiz") || {}).onclick = async () => { const v = (id) => $(id).value.trim(); try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { biz: { trade: v("#bzTrade"), owner: v("#bzOwner"), address: v("#bzAddr"), tin: v("#bzTin"), branch: v("#bzBranch"), phone: v("#bzPhone") } } }); toast("Business details saved"); } catch (e) { toast("Could not save"); } };
 $("#saveRewards").onclick = async () => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { rewards: { on: $("#rwOn").checked, needed: $("#rwNeed").value, minSpend: $("#rwMin").value, value: $("#rwVal").value } } }); renderSide(); toast("Stamp card saved"); } catch (e) { toast("Could not save"); } };
@@ -168,7 +169,8 @@ function renderSide() {
     setc("accepting", SET.accepting !== false); setv("waitIn", SET.wait || ""); setv("promoIn", SET.promo || "");
     const rw = SET.rewards || {}; setc("rwOn", rw.on !== false);
     for (const [id, k] of [["rwNeed", "needed"], ["rwMin", "minSpend"], ["rwVal", "value"]]) setv(id, rw[k] ?? "");
-    setc("vatReg", !!SET.vat);
+    setc("vatReg", !!SET.vat); setc("tablesOn", !!SET.tables);
+    const tt = el("tablesTxt"); if (tt) tt.textContent = SET.tables ? "On: dine-in customers are asked for their table number at checkout, and the menu shows \"You're at table 5\" after scanning a table code." : "Off: no table question at checkout and no table label on the menu. If someone scans a table code, the number is still sent with the order.";
     const bz = SET.biz || {}; for (const [id, k] of [["bzTrade", "trade"], ["bzOwner", "owner"], ["bzAddr", "address"], ["bzTin", "tin"], ["bzBranch", "branch"], ["bzPhone", "phone"]]) setv(id, bz[k] || "");
   } catch (e) { console.error("settings", e); }
 }
