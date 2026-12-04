@@ -11,11 +11,12 @@
   const TL = () => window.LANG === "tl";
   const F = () => window.FINDUS || { pin: "17.3662888,120.4825097", mode: "driving" };
   let map = null, DEST = null, R = null, anim = null, orbitOn = false, live = null, wake = null;
-  let carMk = null, userMk = null, started = false;
+  let carMk = null, userMk = null, started = false, ready = false;
 
   /* ---------- loading ---------- */
   const webgl = () => { try { const c = document.createElement("canvas"); return !!(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl"))); } catch (e) { return false; } };
   function fallback() {
+    if (ready) return;
     box.classList.add("nomap3d");
     const f = $("#mapFrame"); if (f && f.dataset.src && !f.getAttribute("src")) f.setAttribute("src", f.dataset.src);
     window.MAP3D = null;
@@ -25,7 +26,7 @@
     if (!webgl()) return fallback();
     const css = document.createElement("link"); css.rel = "stylesheet"; css.href = ML + ".css"; document.head.appendChild(css);
     const js = document.createElement("script"); js.src = ML + ".js"; js.onload = init; js.onerror = fallback; document.head.appendChild(js);
-    setTimeout(() => { if (!map || !map.loaded()) { if (!map || !map.isStyleLoaded()) fallback(); } }, 15000);
+    setTimeout(() => { if (!ready) fallback(); }, 15000); /* only if the 3D map never finished loading */
   }
   if ("IntersectionObserver" in window) {
     const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: "600px" });
@@ -67,6 +68,77 @@
     return verb + on;
   }
 
+  /* ---------- route effects ---------- */
+  /* red to gold along the route; everything after "upto" is hidden, which lets the line draw itself on */
+  function grad(upto) {
+    if (upto >= 1) return ["interpolate", ["linear"], ["line-progress"], 0, "#c6001f", 0.6, "#ff5a1f", 1, "#feb80b"];
+    const u = Math.max(0.0001, upto);
+    return ["interpolate", ["linear"], ["line-progress"], 0, "#c6001f", u * 0.6, "#ff5a1f", u, "#feb80b", Math.min(1, u + 0.0001), "rgba(0,0,0,0)", 1, "rgba(0,0,0,0)"];
+  }
+  /* white dashes that keep flowing towards the shop */
+  const DASH = [[0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0], [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]];
+  let dashI = 0, dashT = 0;
+  function flow(now = 0) {
+    if (!map) return;
+    if (now - dashT > 55 && map.getLayer("route-flow")) { dashT = now; dashI = (dashI + 1) % DASH.length; map.setPaintProperty("route-flow", "line-dasharray", DASH[dashI]); }
+    requestAnimationFrame(flow);
+  }
+  /* ripple rings around the shop */
+  function rings(now = 0) {
+    if (!map || !map.getLayer("rings")) return;
+    const t = (now % 2400) / 2400;
+    map.setPaintProperty("rings", "circle-radius", 8 + t * 70);
+    map.setPaintProperty("rings", "circle-stroke-opacity", 0.7 * (1 - t));
+    requestAnimationFrame(rings);
+  }
+  const VEH = {
+    car: '<svg viewBox="0 0 40 40"><rect x="12" y="5" width="16" height="30" rx="6" fill="#c6001f" stroke="#fff" stroke-width="2"/><rect x="14.5" y="10" width="11" height="6" rx="2" fill="#bfe3ff"/><rect x="14.5" y="25" width="11" height="4" rx="1.5" fill="#bfe3ff"/><circle cx="15" cy="6.5" r="1.3" fill="#fff6a0"/><circle cx="25" cy="6.5" r="1.3" fill="#fff6a0"/></svg>',
+    moto: '<svg viewBox="0 0 40 40"><rect x="17" y="3" width="6" height="9" rx="3" fill="#2a1510"/><rect x="16" y="11" width="8" height="18" rx="4" fill="#c6001f" stroke="#fff" stroke-width="2"/><rect x="12" y="12" width="16" height="3" rx="1.5" fill="#2a1510"/><circle cx="20" cy="20" r="4.2" fill="#feec0b" stroke="#fff" stroke-width="1.5"/><rect x="17" y="28" width="6" height="9" rx="3" fill="#2a1510"/></svg>',
+    walk: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="11" fill="#c6001f" stroke="#fff" stroke-width="3"/><path d="M20 6l6 9h-12z" fill="#c6001f" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="20" cy="20" r="4" fill="#feec0b"/></svg>',
+  };
+  const vehOf = (mode) => (mode === "walking" ? "walk" : mode === "two-wheeler" ? "moto" : "car");
+  let turnMks = [];
+  function turnMarkers() {
+    turnMks.forEach((m) => m.remove()); turnMks = [];
+    R.steps.forEach((st, i) => {
+      if (st.type === "depart" || st.type === "arrive") return;
+      const el = document.createElement("div"); el.className = "tmk"; el.style.animationDelay = `${0.25 + i * 0.12}s`;
+      el.innerHTML = `<span class="ic">${icon(st)}</span><i>${turnMks.length + 1}</i><em class="call"></em>`;
+      el.addEventListener("click", (e) => { e.stopPropagation(); const li = document.querySelector(`#routeSteps li[data-i="${i}"]`); if (li) li.click(); });
+      turnMks.push(new maplibregl.Marker({ element: el }).setLngLat(st.loc).addTo(map)); turnMks[turnMks.length - 1].stepI = i;
+    });
+  }
+  function markTurns(k, d) {
+    turnMks.forEach((m) => {
+      const el = m.getElement(), i = m.stepI, st = R.steps[i];
+      const next = i === Math.min(k + 1, R.steps.length - 1), past = i <= k && !next;
+      el.classList.toggle("next", next); el.classList.toggle("past", past);
+      if (next) el.querySelector(".call").textContent = `${say(st).split(/ onto | sa /)[0]} · ${km(Math.max(0, st.start - d))}`;
+    });
+  }
+  function drawOn(ms) {
+    return new Promise((done) => {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) { map.setPaintProperty("route-line", "line-gradient", grad(1)); return done(); }
+      const t0 = performance.now(), ease = (x) => 1 - Math.pow(1 - x, 3);
+      map.setPaintProperty("route-flow", "line-opacity", 0); map.setPaintProperty("route-glow", "line-opacity", 0);
+      const step = (now) => {
+        const x = Math.min(1, (now - t0) / ms);
+        map.setPaintProperty("route-line", "line-gradient", grad(ease(x)));
+        map.setPaintProperty("route-glow", "line-opacity", 0.55 * x);
+        if (x < 1) requestAnimationFrame(step); else { map.setPaintProperty("route-flow", "line-opacity", 0.95); done(); }
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  function burst() {
+    const el = document.querySelector(".utpin"); if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (let i = 0; i < 18; i++) {
+      const p = document.createElement("span"); p.className = "mpop" + (i % 3 ? "" : " big"); el.appendChild(p);
+      const a = (Math.PI * 2 * i) / 18, dd = 60 + Math.random() * 60;
+      p.animate([{ transform: "translate(-50%,-50%) scale(.2)", opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * dd}px),calc(-50% + ${Math.sin(a) * dd - 40}px)) scale(1) rotate(${Math.random() * 360}deg)`, opacity: 1, offset: 0.6 }, { transform: `translate(calc(-50% + ${Math.cos(a) * dd * 1.2}px),calc(-50% + ${Math.sin(a) * dd + 10}px)) scale(.6)`, opacity: 0 }], { duration: 1300, easing: "cubic-bezier(.2,.7,.4,1)" }).onfinish = () => p.remove();
+    }
+  }
+
   /* ---------- map ---------- */
   function destMarker() {
     const el = document.createElement("div"); el.className = "utpin";
@@ -82,16 +154,23 @@
       new maplibregl.Marker({ element: destMarker(), anchor: "bottom" }).setLngLat(DEST).addTo(map);
       map.on("error", (e) => console.warn("map", e && e.error));
       map.on("load", () => {
-        box.classList.add("map3d-on");
+        ready = true; box.classList.add("map3d-on");
         ["route-all-case", "route-all", "route-done"].forEach(() => {});
-        map.addSource("route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-        map.addSource("done", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-        map.addLayer({ id: "route-case", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 6, 17, 16] } });
-        map.addLayer({ id: "route-line", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#c6001f", "line-opacity": 0.35, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3.5, 17, 10] } });
-        map.addLayer({ id: "route-done", type: "line", source: "done", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#c6001f", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 4, 17, 11] } });
+        const EMPTY = { type: "FeatureCollection", features: [] }, RL = { "line-cap": "round", "line-join": "round" }, W = (a, b) => ["interpolate", ["linear"], ["zoom"], 10, a, 17, b];
+        map.addSource("route", { type: "geojson", data: EMPTY, lineMetrics: true });
+        map.addSource("done", { type: "geojson", data: EMPTY });
+        map.addSource("rings", { type: "geojson", data: { type: "Feature", geometry: { type: "Point", coordinates: DEST } } });
+        map.addLayer({ id: "rings", type: "circle", source: "rings", paint: { "circle-radius": 0, "circle-color": "rgba(198,0,31,0)", "circle-stroke-color": "#c6001f", "circle-stroke-width": 3, "circle-stroke-opacity": 0.6, "circle-pitch-alignment": "map" } });
+        map.addLayer({ id: "route-glow", type: "line", source: "route", layout: RL, paint: { "line-color": "#ff3355", "line-blur": 8, "line-opacity": 0.55, "line-width": W(10, 30) } });
+        map.addLayer({ id: "route-case", type: "line", source: "route", layout: RL, paint: { "line-color": "#ffffff", "line-width": W(7, 19) } });
+        map.addLayer({ id: "route-line", type: "line", source: "route", layout: RL, paint: { "line-width": W(4.5, 13), "line-gradient": grad(0) } });
+        map.addLayer({ id: "route-flow", type: "line", source: "route", layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-opacity": 0, "line-width": W(1.6, 4.5), "line-dasharray": [0, 4, 3] } });
+        map.addLayer({ id: "route-done", type: "line", source: "done", layout: RL, paint: { "line-color": "#9a8f8c", "line-opacity": 0.85, "line-width": W(4.5, 13) } });
+        flow(); rings();
         orbit(true);
         ["mousedown", "touchstart", "wheel"].forEach((ev) => map.getCanvasContainer().addEventListener(ev, () => orbit(false), { passive: true }));
         window.MAP3D = { ok: true, showRoute };
+        const cta = document.getElementById("mCta"); if (cta) cta.onclick = () => { const b = document.getElementById("myRoute"); if (b) b.click(); else showRoute(); };
       });
     } catch (e) { console.error(e); fallback(); }
   }
@@ -129,9 +208,10 @@
   function drawRoute() {
     map.getSource("route").setData({ type: "Feature", geometry: { type: "LineString", coordinates: R.coords } });
     map.getSource("done").setData({ type: "FeatureCollection", features: [] });
-    if (!carMk) { const el = document.createElement("div"); el.className = "utcar"; el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2l7 18-7-4-7 4z" fill="#c6001f" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>'; carMk = new maplibregl.Marker({ element: el, rotationAlignment: "map", pitchAlignment: "map" }).setLngLat(R.coords[0]).addTo(map); }
-    if (!userMk) { const el = document.createElement("div"); el.className = "utme"; userMk = new maplibregl.Marker({ element: el }).setLngLat(R.from).addTo(map); } else userMk.setLngLat(R.from);
-    renderSteps(); hud(0);
+    if (!carMk) { const el = document.createElement("div"); el.className = "utcar"; carMk = new maplibregl.Marker({ element: el, rotationAlignment: "map", pitchAlignment: "map" }).setLngLat(R.coords[0]).addTo(map); }
+    carMk.getElement().innerHTML = VEH[vehOf(R.mode)]; carMk.setLngLat(R.coords[0]);
+    if (!userMk) { const el = document.createElement("div"); el.className = "utme"; el.innerHTML = `<i></i><b>${TL() ? "Ikaw" : "You"}</b>`; userMk = new maplibregl.Marker({ element: el }).setLngLat(R.from).addTo(map); } else userMk.setLngLat(R.from);
+    turnMarkers(); renderSteps(); hud(0);
   }
   async function showRoute() {
     orbit(false); stopLive(); stopAnim();
@@ -145,8 +225,9 @@
     box.classList.add("routed");
     msg(F().mode === "transit" ? (TL() ? "Tantya para sa jeep o tricycle. Para sa ruta ng bus o jeep, gamitin ang Google Maps." : "Times are a rough guess for jeep or tricycle. For bus or jeep routes, use Google Maps.") : "");
     const b = new maplibregl.LngLatBounds(R.coords[0], R.coords[0]); R.coords.forEach((c) => b.extend(c));
-    map.fitBounds(b, { padding: { top: 90, bottom: 120, left: 40, right: 40 }, pitch: 45, bearing: brg(R.coords[0], DEST) - 20, duration: 1600 });
-    setTimeout(play, 1900);
+    map.fitBounds(b, { padding: { top: 100, bottom: 150, left: 50, right: 50 }, pitch: 50, bearing: brg(R.coords[0], DEST) - 20, duration: 1500 });
+    map.setPaintProperty("route-line", "line-gradient", grad(0));
+    setTimeout(async () => { await drawOn(1800); setTimeout(play, 500); }, 1500);
     if (matchMedia("(max-width: 820px)").matches) box.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -172,6 +253,7 @@
     $("#turnIco").innerHTML = icon(st);
     $("#turnDist").textContent = done ? "" : (TL() ? "Sa loob ng " : "In ") + km(Math.max(0, st.start - d));
     $("#turnTxt").textContent = say(st);
+    markTurns(k, d);
     document.querySelectorAll("#routeSteps li").forEach((li, i) => { const on = i === Math.min(k + 1, R.steps.length - 1); li.classList.toggle("on", on); li.classList.toggle("past", i <= k && !on); });
     const on = $("#routeSteps li.on"), list = $("#routeSteps");
     if (on && list) { const top = on.offsetTop - list.offsetTop - 40; if (Math.abs(list.scrollTop - top) > 30) list.scrollTo({ top, behavior: "smooth" }); }
@@ -196,12 +278,14 @@
     const frame = (now) => {
       if (!anim) return;
       const dt = now - last; last = now;
-      if (!anim.paused) prog = Math.min(1, prog + dt / T);
+      const d0 = prog * R.total, nxt = R.steps[Math.min(stepIndex(d0) + 1, R.steps.length - 1)], toTurn = Math.max(0, nxt.start - d0);
+      const near = Math.min(1, toTurn / Math.max(60, R.total * 0.04)); /* 0 right at a turn, 1 far from it */
+      if (!anim.paused) prog = Math.min(1, prog + (dt / T) * (0.4 + 0.75 * near));
       const d = prog * R.total, { p, i } = pointAt(d), ahead = pointAt(Math.min(R.total, d + Math.max(40, R.total * 0.02))).p;
       bearing = lerpAng(bearing, brg(p, ahead), 0.08);
       map.getSource("done").setData({ type: "Feature", geometry: { type: "LineString", coordinates: [...R.coords.slice(0, i + 1), p] } });
       carMk.setLngLat(p).setRotation(bearing);
-      map.jumpTo({ center: p, bearing, pitch: 64, zoom: z });
+      map.jumpTo({ center: p, bearing, pitch: 64 - (1 - near) * 6, zoom: z + (1 - near) * 0.9 });
       hud(d);
       anim.prog = prog;
       if (prog >= 1) { setPlay(false); anim = null; arrived(); return; }
@@ -211,6 +295,7 @@
   }
   function arrived() {
     map.easeTo({ center: DEST, zoom: 17.5, pitch: 60, bearing: map.getBearing() + 40, duration: 2200 });
+    setTimeout(burst, 900);
     const el = document.querySelector(".utpin"); if (el) { el.classList.remove("bounce"); void el.offsetWidth; el.classList.add("bounce"); }
   }
 

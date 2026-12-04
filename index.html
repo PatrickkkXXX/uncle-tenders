@@ -181,7 +181,7 @@ section.cat{padding-top:34px}
 .eta{position:absolute;top:10px;left:10px;background:#fff;border-radius:14px;padding:8px 14px 10px;box-shadow:0 6px 18px rgba(0,0,0,.18);min-width:150px;animation:slidein .5s both}
 .eta b{display:block;font-family:"Archivo Black",sans-serif;font-weight:400;font-size:26px;line-height:1.05;color:var(--red)}
 .eta small{display:block;font-size:12.5px;line-height:1.35;font-weight:700;color:#5a4642;margin-top:2px}
-.eta .bar{display:block;height:5px;border-radius:9px;background:#f1e6e3;margin-top:9px;overflow:hidden}.eta .bar i{display:block;height:100%;width:0;background:var(--red);border-radius:9px}
+.eta .ebar{display:block;height:5px;border-radius:9px;background:#f1e6e3;margin-top:9px;overflow:hidden}.eta .ebar i{display:block;height:100%;width:0;background:var(--red);border-radius:9px}
 .turn{position:absolute;left:10px;right:10px;bottom:62px;display:flex;gap:12px;align-items:center;background:var(--red);color:#fff;border-radius:16px;padding:10px 14px;box-shadow:0 8px 22px rgba(120,0,20,.35);animation:slidein .5s .1s both}
 .turn .ti{width:42px;height:42px;flex:none;display:grid;place-items:center;background:var(--gold);color:#2a1700;border-radius:12px}
 .turn .ti svg{width:28px;height:28px;transition:transform .3s}
@@ -207,8 +207,29 @@ section.cat{padding-top:34px}
 .utpin b{margin-top:2px;background:var(--red);color:#fff;font-size:12px;padding:2px 8px;border-radius:99px;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.2)}
 .utpin .pulse{position:absolute;bottom:-6px;width:70px;height:26px;border-radius:50%;background:rgba(198,0,31,.35);animation:ping 1.8s ease-out infinite;z-index:-1}
 .utpin.bounce{animation:pinb .9s cubic-bezier(.3,1.6,.5,1)}
-.utcar{width:40px;height:40px;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}.utcar svg{width:100%;height:100%}
-.utme{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25)}
+.utcar{width:46px;height:46px;filter:drop-shadow(0 6px 6px rgba(0,0,0,.4))}.utcar svg{width:100%;height:100%;animation:bob .5s ease-in-out infinite alternate}
+@keyframes bob{to{transform:scale(1.06)}}
+.utme{display:flex;flex-direction:column;align-items:center}
+.utme i{width:20px;height:20px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 0 rgba(26,115,232,.5);animation:me 1.6s ease-out infinite}
+.utme b{margin-top:3px;background:#1a73e8;color:#fff;font-size:11px;padding:1px 7px;border-radius:99px}
+@keyframes me{to{box-shadow:0 0 0 16px rgba(26,115,232,0)}}
+.tmk{position:relative;width:34px;height:34px;border-radius:50%;background:#fff;border:3px solid var(--red);color:var(--red);display:grid;place-items:center;box-shadow:0 4px 10px rgba(0,0,0,.25);cursor:pointer;animation:tin .5s cubic-bezier(.3,1.6,.5,1) both;transition:background .3s,color .3s,transform .3s}
+.tmk .ic svg{width:20px;height:20px;display:block}
+.tmk i{position:absolute;top:-8px;right:-8px;min-width:18px;height:18px;border-radius:9px;background:#1f1210;color:#fff;font-style:normal;font-size:11px;font-weight:800;display:grid;place-items:center;padding:0 4px}
+.tmk .call{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%) scale(.6);opacity:0;white-space:nowrap;background:#1f1210;color:#fff;font-style:normal;font-weight:800;font-size:12px;padding:5px 10px;border-radius:10px;transition:opacity .25s,transform .3s cubic-bezier(.3,1.6,.5,1);pointer-events:none}
+.tmk .call::after{content:"";position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:#1f1210}
+.tmk.next{background:var(--gold);color:#2a1700;border-color:#2a1700;transform:scale(1.25);z-index:2;animation:tin .5s both,pulse2 1.2s ease-in-out infinite}
+.tmk.next .call{opacity:1;transform:translateX(-50%) scale(1)}
+.tmk.past{background:#9a8f8c;border-color:#fff;color:#fff;transform:scale(.8)}
+.tmk.past .ic{display:none}.tmk.past::before{content:"";width:12px;height:7px;border-left:3px solid #fff;border-bottom:3px solid #fff;transform:rotate(-45deg) translate(1px,-1px)}
+@keyframes tin{from{opacity:0;transform:scale(0)}}
+@keyframes pulse2{0%,100%{box-shadow:0 0 0 0 rgba(254,236,11,.8)}50%{box-shadow:0 0 0 12px rgba(254,236,11,0)}}
+.mcta{position:absolute;z-index:3;left:50%;bottom:44px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;height:48px;padding:0 20px;border:0;border-radius:99px;background:var(--red);color:#fff;font-weight:800;font-size:16px;box-shadow:0 8px 20px rgba(120,0,20,.4);animation:ctap 1.8s ease-in-out infinite;cursor:pointer}
+.mcta svg{width:18px;height:18px;color:var(--gold)}
+@keyframes ctap{0%,100%{box-shadow:0 8px 20px rgba(120,0,20,.4),0 0 0 0 rgba(198,0,31,.45)}50%{box-shadow:0 8px 20px rgba(120,0,20,.4),0 0 0 14px rgba(198,0,31,0)}}
+.mapbox.routed .mcta,.mapbox.nomap3d .mcta{display:none}
+.mpop{position:absolute;left:50%;top:40%;width:14px;height:14px;background:var(--gold);clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);pointer-events:none}
+.mpop.big{width:22px;height:22px;background:#ff5a1f}
 @keyframes ping{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.6);opacity:0}}
 @keyframes pinb{0%{transform:translateY(0) scale(1)}35%{transform:translateY(-26px) scale(1.12)}70%{transform:translateY(0) scale(.94,1.06)}100%{transform:none}}
 @keyframes slidein{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
@@ -454,10 +475,11 @@ html{scroll-padding-top:176px}
       <div id="map3d" aria-label="3D map to Uncle Tenders"></div>
       <iframe id="mapFrame" title="Map to Uncle Tenders" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
       <div class="mhud" data-notr>
-        <div class="eta"><b id="etaMin"></b><small id="etaSub"></small><span class="bar"><i id="etaBar"></i></span></div>
+        <div class="eta"><b id="etaMin"></b><small id="etaSub"></small><span class="ebar"><i id="etaBar"></i></span></div>
         <div class="turn"><span class="ti" id="turnIco"></span><span><small id="turnDist"></small><b id="turnTxt"></b></span></div>
         <div class="mctl"><button type="button" id="mPlay" aria-label="Play"></button><button type="button" id="mReplay" aria-label="Replay"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5M5 4v4h4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" id="m3d">2D</button><button type="button" id="mLive">Live guide</button></div>
       </div>
+      <button type="button" class="mcta" id="mCta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 18-7-4-7 4z" fill="currentColor"/></svg>Show my route</button>
       <div class="mhint" aria-hidden="true">Drag to move · right-click or two fingers to tilt and turn</div>
     </div>
     <div class="routebox" data-notr><p id="routeSum"></p><ol id="routeSteps"></ol><p class="credit">Map © OpenFreeMap, OpenStreetMap contributors · Routes by FOSSGIS</p></div>
