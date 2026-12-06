@@ -630,6 +630,119 @@ export default async (req) => {
         return json({ month: m, current: m === now, inv: inv.data, log: (cur && cur.log) || [], after, restockCosts: ex });
       }
 
+      // ----- staff attendance: time in / time out with a personal PIN -----
+      if (parts[1] === "staff" || parts[1] === "clock" || parts[1] === "attendance") {
+        const st = shop();
+        const pinHash = (id, pin) => createHash("sha256").update(`ut-staff:${id}:${pin}`).digest("hex");
+        const sameHash = (a, b) => { try { return !!a && !!b && timingSafeEqual(Buffer.from(a), Buffer.from(b)); } catch (e) { return false; } };
+        const staffDoc = async () => (await st.get("staff", { type: "json" })) || { list: [], mgr: "" };
+        const pub = (x) => ({ id: x.id, name: x.name, role: x.role || "", rateType: x.rateType || "day", rate: x.rate || 0, active: x.active !== false, hasPin: !!x.pin });
+        const monthOf = (t) => manilaDay(t).slice(0, 7);
+        const prevMonth = (m) => { const d = new Date(m + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
+        const monthsBetween = (a, b) => { const out = []; let m = a; while (m <= b && out.length < 13) { out.push(m); const d = new Date(m + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); m = d.toISOString().slice(0, 7); } return out; };
+        const openShifts = async () => {
+          const now = monthOf(Date.now()), docs = await Promise.all([now, prevMonth(now)].map(async (m) => [m, (await st.get(`attend/${m}`, { type: "json" })) || { log: [] }]));
+          const open = {}; for (const [m, d] of docs) for (const x of d.log) if (!x.out && !open[x.staff]) open[x.staff] = { ...x, month: m };
+          return open;
+        };
+        const mgrOk = async () => { const d = await staffDoc(); return d.mgr && sameHash(d.mgr, pinHash("manager", req.headers.get("x-mgr-pin") || "")); };
+        const slow = () => new Promise((r) => setTimeout(r, 900));
+
+        if (parts[1] === "staff" && !parts[2] && method === "GET") {
+          const d = await staffDoc();
+          return json({ staff: d.list.filter((x) => x.active !== false).map(pub), mgrSet: !!d.mgr, open: await openShifts(), now: Date.now() });
+        }
+        /* time in or out */
+        if (parts[1] === "clock" && method === "POST") {
+          const b = await req.json().catch(() => ({}));
+          const d = await staffDoc(), who = d.list.find((x) => x.id === b.id && x.active !== false);
+          if (!who) return bad("not_found", 404);
+          const fails = (await st.get("pinfail", { type: "json" })) || {}, f = fails[who.id];
+          if (f && f.n >= 5 && Date.now() - f.at < 120000) return bad("locked", 429);
+          if (!who.pin || !sameHash(who.pin, pinHash(who.id, String(b.pin || "")))) {
+            fails[who.id] = { n: (f && Date.now() - f.at < 300000 ? f.n : 0) + 1, at: Date.now() }; await st.setJSON("pinfail", fails); await slow();
+            return bad("pin", 401);
+          }
+          if (f) { delete fails[who.id]; await st.setJSON("pinfail", fails); }
+          const open = (await openShifts())[who.id], now = Date.now();
+          if (open) {
+            const r = await casJSON(st, `attend/${open.month}`, (doc) => { const x = doc.log.find((y) => y.sid === open.sid); if (!x || x.out) return false; x.out = now; }, { log: [] });
+            return json({ action: "out", name: who.name, in: open.in, out: now, skipped: !!r.skipped });
+          }
+          const shift = { sid: randomUUID().slice(0, 8), staff: who.id, in: now, out: null };
+          await casJSON(st, `attend/${monthOf(now)}`, (doc) => { doc.log.push(shift); }, { log: [] });
+          return json({ action: "in", name: who.name, in: now });
+        }
+        /* manager PIN: set the first time, change later with the old one */
+        if (parts[1] === "staff" && parts[2] === "mgr" && method === "POST") {
+          const b = await req.json().catch(() => ({})), pin = String(b.pin || "");
+          if (!/^\d{4,8}$/.test(pin)) return bad("pin_format");
+          const d = await staffDoc();
+          if (d.mgr && !sameHash(d.mgr, pinHash("manager", String(b.oldPin || "")))) { await slow(); return bad("pin", 401); }
+          await casJSON(st, "staff", (doc) => { doc.mgr = pinHash("manager", pin); }, { list: [], mgr: "" });
+          return json({ ok: true });
+        }
+        if (parts[1] === "staff" && parts[2] === "check" && method === "POST") { if (await mgrOk()) return json({ ok: true }); await slow(); return bad("pin", 401); }
+        /* everything below is for the manager only */
+        if (!(await mgrOk())) { await slow(); return bad("mgr", 401); }
+
+        if (parts[1] === "staff" && !parts[2] && method === "PUT") {
+          const b = await req.json().catch(() => ({}));
+          const name = str(b.name, 40); if (!name) return bad("name");
+          const pin = b.pin === undefined || b.pin === "" ? null : String(b.pin);
+          if (pin !== null && !/^\d{4,6}$/.test(pin)) return bad("pin_format");
+          const rate = Math.max(0, Math.min(100000, Math.round(Number(b.rate) * 100) / 100 || 0)), rateType = b.rateType === "hour" ? "hour" : "day";
+          let saved = null;
+          const r = await casJSON(st, "staff", (doc) => {
+            let x = b.id && doc.list.find((y) => y.id === b.id);
+            if (!x) { if (pin === null) return false; x = { id: randomUUID().slice(0, 8), active: true }; doc.list.push(x); }
+            Object.assign(x, { name, role: str(b.role, 30), rate, rateType, active: b.active !== false });
+            if (pin !== null) x.pin = pinHash(x.id, pin);
+            saved = x;
+          }, { list: [], mgr: "" });
+          if (r.skipped) return bad("pin_required");
+          return json({ staff: r.data.list.filter((x) => x.active !== false).map(pub), saved: pub(saved) });
+        }
+        if (parts[1] === "staff" && parts[2] && method === "DELETE") {
+          const r = await casJSON(st, "staff", (doc) => { const x = doc.list.find((y) => y.id === parts[2]); if (!x) return false; x.active = false; }, { list: [], mgr: "" });
+          return json({ staff: r.data.list.filter((x) => x.active !== false).map(pub) });
+        }
+        if (parts[1] === "attendance" && method === "GET") {
+          const today = manilaDay();
+          let from = url.searchParams.get("from") || today.slice(0, 8) + "01", to = url.searchParams.get("to") || today;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) return bad("dates");
+          if (daysBetween(from, to) > 92) return bad("range_too_long");
+          const months = monthsBetween(prevMonth(from.slice(0, 7)), to.slice(0, 7));
+          const docs = await Promise.all(months.map(async (m) => [m, (await st.get(`attend/${m}`, { type: "json" })) || { log: [] }]));
+          const shifts = [];
+          for (const [m, d] of docs) for (const x of d.log) { const day = manilaDay(x.in); if (day >= from && day <= to) shifts.push({ ...x, month: m, day }); }
+          shifts.sort((a, b) => a.in - b.in);
+          const d = await staffDoc();
+          return json({ from, to, shifts, staff: d.list.map(pub), now: Date.now() });
+        }
+        /* fix a shift (forgot to time out, wrong time) or add one by hand */
+        if (parts[1] === "attendance" && method === "PUT") {
+          const b = await req.json().catch(() => ({}));
+          const tin = Number(b.in), tout = b.out === null || b.out === "" || b.out === undefined ? null : Number(b.out);
+          if (!Number.isFinite(tin) || (tout !== null && (!Number.isFinite(tout) || tout <= tin || tout - tin > 24 * 3600e3))) return bad("times");
+          const d = await staffDoc(); if (!d.list.some((x) => x.id === b.staff)) return bad("staff");
+          const m = monthOf(tin);
+          if (b.sid && b.month && b.month !== m) await casJSON(st, `attend/${b.month}`, (doc) => { doc.log = doc.log.filter((x) => x.sid !== b.sid); }, { log: [] });
+          await casJSON(st, `attend/${m}`, (doc) => {
+            const x = b.sid && doc.log.find((y) => y.sid === b.sid);
+            if (x) Object.assign(x, { staff: b.staff, in: tin, out: tout, edited: Date.now() });
+            else doc.log.push({ sid: b.sid || randomUUID().slice(0, 8), staff: b.staff, in: tin, out: tout, edited: Date.now() });
+          }, { log: [] });
+          return json({ ok: true });
+        }
+        if (parts[1] === "attendance" && parts[2] && parts[3] && method === "DELETE") {
+          if (!/^\d{4}-\d{2}$/.test(parts[2])) return bad("month");
+          await casJSON(st, `attend/${parts[2]}`, (doc) => { doc.log = doc.log.filter((x) => x.sid !== parts[3]); }, { log: [] });
+          return json({ ok: true });
+        }
+        return bad("not_found", 404);
+      }
+
       if (parts[1] === "customers" && method === "GET") {
         const d = (await shop().get("customers", { type: "json" })) || { map: {} };
         return json({ customers: Object.values(d.map), rewards: (await getSettings()).rewards });

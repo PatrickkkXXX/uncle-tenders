@@ -38,8 +38,8 @@
     return draw(m.a);
   }
 
-  async function api(path, { method = "GET", body, pass } = {}) {
-    const headers = { "content-type": "application/json" };
+  async function api(path, { method = "GET", body, pass, headers: extra } = {}) {
+    const headers = { "content-type": "application/json", ...(extra || {}) };
     if (pass) headers["x-owner-pass"] = pass;
     const r = await fetch("/api/" + path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
     let j = null;

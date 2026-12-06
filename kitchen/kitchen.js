@@ -40,7 +40,7 @@ let lastOk = 0, inflight = false;
 function loop() { clearTimeout(timer); loadOrders().finally(() => { timer = setTimeout(loop, document.hidden ? 10000 : 3000); }); }
 
 /* tabs */
-const TABS = ["orders", "sales", "customers", "expenses", "stock", "menu", "settings"];
+const TABS = ["orders", "sales", "customers", "expenses", "stock", "menu", "staff", "settings"];
 /* how long each order has been waiting; orange near the target time, red when late */
 function waitTag(o) {
   const target = (SET && SET.wait) || 15;
@@ -108,37 +108,80 @@ const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 
 function render(prev) {
   const live = ORD.filter((o) => o.status !== "cancelled"), sales = live.reduce((s, o) => s + (o.total || 0), 0), paidSum = live.filter((o) => o.paid).reduce((s, o) => s + o.total, 0);
   $("#stats").innerHTML = [["Orders", live.length], ["Sales", peso(sales)], ["Collected", peso(paidSum)], ["Still to serve", ORD.filter((o) => ["new", "prep", "ready"].includes(o.status)).length], ["Payments to check", live.filter((o) => !o.paid && o.payRef).length], ["Unpaid", live.filter((o) => !o.paid).length]].map(([l, v]) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`).join("");
-  $("#rail").innerHTML = STATUS.map(([k, l]) => {
-    const list = k === "done" ? ORD.filter((o) => o.status === "done" || o.status === "cancelled") : ORD.filter((o) => o.status === k);
-    if (k !== "done") list.sort((a, b) => a.at - b.at);
-    return `<div class="col"><h3>${l}<span>${list.length}</span></h3>${list.map((o) => ocard(o, prev && !prev.has(o.id))).join("") || `<p class="backend" style="padding:0 4px">${k === "new" ? "New orders show up here." : "Nothing here."}</p>`}</div>`;
-  }).join("");
-
+  /* square tickets, oldest first, like the screens behind a fast-food counter */
+  const act = ORD.filter((o) => ["new", "prep", "ready"].includes(o.status)).sort((a, b) => a.at - b.at);
+  const cnt = { all: act.length, new: 0, prep: 0, ready: 0 }; act.forEach((o) => cnt[o.status]++);
+  $("#kfil").innerHTML = [["all", "All open"], ["new", "New"], ["prep", "Preparing"], ["ready", "Ready"]].map(([k, l]) => `<button class="chip" data-f="${k}" aria-pressed="${KF === k}">${l} <b>${cnt[k]}</b></button>`).join("");
+  const show = KF === "all" ? act : act.filter((o) => o.status === KF);
+  $("#rail").innerHTML = show.map((o) => ocard(o, prev && !prev.has(o.id))).join("") || `<p class="backend">${KF === "all" ? "No open orders. New orders show up here." : "Nothing here."}</p>`;
+  const done = ORD.filter((o) => o.status === "done" || o.status === "cancelled").sort((a, b) => b.at - a.at);
+  $("#doneCount").textContent = `(${done.length})`;
+  $("#doneGrid").innerHTML = done.map((o) => ocard(o, false)).join("") || '<p class="backend">Nothing yet.</p>';
 }
+let KF = "all";
+$("#kfil").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (!b) return; KF = b.dataset.f; render(seen); });
+const NEXT = (o) => ({ new: ["prep", "Start", "▶"], prep: ["ready", "Ready", "✓"], ready: ["done", o.mode === "dine" ? "Served" : "Picked up", "✓✓"] })[o.status];
 function ocard(o, isNew) {
-  const nx = { new: ["prep", "Start preparing"], prep: ["ready", "Mark ready"], ready: ["done", o.mode === "dine" ? "Served" : "Picked up"] }[o.status];
-  const color = o.status === "cancelled" ? "opacity:.55;border-top-color:#888" : o.status === "ready" ? "border-top-color:#137a3a" : o.status === "prep" ? "border-top-color:#f6b62b" : "";
-  const tel = String(o.phone || "").replace(/[^\d+]/g, "");
-  return `<div class="oc ${isNew ? "new" : ""}" style="${color}"><div class="h"><span>${o.mode === "dine" ? `<span class="tblno">${o.table ? "Table " + esc(o.table) : "Dine-in"}</span>` : '<span class="tblno to">Take-out</span>'} #${esc(o.no)}</span><span class="num">${peso(o.total)}</span></div>
-  <div class="m">${waitTag(o)}${o.mode === "dine" ? "" : esc(o.when) + " · "}${clock(o.at)}</div>
-  <div><strong>${esc(o.name)}</strong>${tel ? ` · <a href="tel:${esc(tel)}">${esc(o.phone)}</a>` : ""}</div>
-  <ul>${(o.lines || []).map((l) => `<li><strong>${esc(l.qty)}× ${esc(l.n)}</strong>${(l.o || []).length ? `<small>${l.o.map(esc).join("<br>")}</small>` : ""}</li>`).join("")}</ul>
-  ${o.note ? `<div class="m">Note: ${esc(o.note)}</div>` : ""}
-  ${o.sp ? `<div class="m">${o.sp.type === "pwd" ? "PWD" : "Senior citizen"} discount −${peso(o.sp.disc)} · ID ${esc(o.sp.idNo)}${o.sp.name ? " · " + esc(o.sp.name) : ""}</div>` : ""}
-  ${o.discount ? `<div class="refbox">Stamp card reward −${peso(o.discount)}. Ask to see the number ${esc(o.phone)} before serving.</div>` : ""}
-  ${o.rating ? `<div class="m">Rated ${"★".repeat(o.rating.stars)}${"☆".repeat(5 - o.rating.stars)}${o.rating.comment ? ` · “${esc(o.rating.comment)}”` : ""}</div>` : ""}
-  <div>${esc(o.payL)} · <span class="${o.paid ? "paid" : "unpaid"}">${o.paid ? "Paid" + (o.paidVia ? " · " + esc({ cash: "cash", card: "card", qrph: "QR Ph", gcash: "GCash", maya: "Maya" }[o.paidVia] || o.paidVia) : "") + (o.paidVia === "cash" && o.change ? ` (change ${peso(o.change)})` : "") : o.payRef ? "Check payment" : "Not paid"}</span>${o.status === "cancelled" ? " · Cancelled" : ""}</div>
-  ${o.payRef && !o.paid ? `<div class="refbox">Ref no. <strong>${esc(o.payRef)}</strong>. Match it in your ${esc(o.payL)} app, then mark paid.</div>` : ""}
-  <div class="acts">${nx ? `<button class="btn" data-st="${nx[0]}" data-o="${esc(o.id)}">${nx[1]}</button>` : ""}<button class="btn ghost" data-paid="${esc(o.id)}" style="background:#fff;color:#231511">${o.paid ? "Mark unpaid" : "Take payment"}</button><button class="btn ghost" data-rcpt="${esc(o.id)}" style="background:#fff;color:#231511">Receipt</button><button class="btn ghost" data-slip="${esc(o.id)}" style="background:#fff;color:#231511">Slip</button>${o.status === "new" ? `<button class="btn ghost" data-st="cancelled" data-o="${esc(o.id)}" style="background:#fff;color:#a3170f">Cancel</button>` : ""}</div></div>`;
+  const nx = NEXT(o), viaL = { cash: "cash", card: "card", qrph: "QR Ph", gcash: "GCash", maya: "Maya" }[o.paidVia] || o.paidVia || "";
+  const type = o.mode === "dine" ? (o.table ? `Table ${esc(o.table)}` : "Dine-in") : "Take-out";
+  const flags = [
+    o.paid ? `<span class="kflag" style="background:#e3f4e8;color:#137a3a">Paid${viaL ? " · " + esc(viaL) : ""}</span>` : o.payRef ? `<span class="kflag r">Check ${esc(o.payL)} ref</span>` : `<span class="kflag r">Not paid</span>`,
+    o.discount ? `<span class="kflag">Stamp reward</span>` : "",
+    o.sp ? `<span class="kflag">${o.sp.type === "pwd" ? "PWD" : "Senior"} −${peso(o.sp.disc)}</span>` : "",
+    o.status === "cancelled" ? `<span class="kflag r">Cancelled</span>` : "",
+  ].join("");
+  return `<div class="kt s-${o.status} ${isNew ? "fresh" : ""}" data-id="${esc(o.id)}">
+    <div class="kh"><span class="kno">#${esc(o.no)}</span><span class="ktype">${type}<small>${o.mode === "dine" ? "" : esc(o.when) + " · "}${clock(o.at)}</small></span></div>
+    <div class="kb" ${nx ? `data-st="${nx[0]}" data-o="${esc(o.id)}" title="Tap to mark ${nx[1].toLowerCase()}"` : ""}>
+      <div class="kmeta"><b style="color:#231511">${esc(o.name)}</b> · ${peso(o.total)} ${["new", "prep", "ready"].includes(o.status) ? waitTag(o) : ""}</div>
+      <ul>${(o.lines || []).map((l) => `<li><b>${esc(l.qty)}× ${esc(l.n)}</b>${(l.o || []).length ? `<small>${l.o.map(esc).join(" · ")}</small>` : ""}</li>`).join("")}</ul>
+      ${o.note ? `<div class="kmeta" style="color:#a3170f;font-weight:800">Note: ${esc(o.note)}</div>` : ""}
+      <div>${flags}</div>
+    </div>
+    ${nx ? `<button class="kgo" data-st="${nx[0]}" data-o="${esc(o.id)}">${nx[1]} <span aria-hidden="true">${nx[2]}</span></button>` : ""}
+    <div class="kf"><button class="pay ${o.paid ? "paid" : "unpaid"}" data-paid="${esc(o.id)}">${o.paid ? "Paid ✓" : "Pay"}</button><button data-rcpt="${esc(o.id)}">Receipt</button><button data-slip="${esc(o.id)}">Slip</button><button data-more="${esc(o.id)}" aria-label="More">⋯</button></div>
+  </div>`;
 }
-$("#rail").addEventListener("click", async (e) => {
-  const b = e.target.closest("button"); if (!b) return; b.disabled = true;
+/* undo bar after a ticket moves on */
+let undoT = 0;
+function offerUndo(id, from, label) {
+  let bar = document.getElementById("undoBar"); if (!bar) { bar = document.createElement("div"); bar.id = "undoBar"; bar.className = "undo"; document.body.appendChild(bar); }
+  bar.innerHTML = `<span>${label}</span><button type="button">Undo</button>`; bar.hidden = false;
+  bar.querySelector("button").onclick = async () => { bar.hidden = true; try { const upd = await api(`admin/orders/${encodeURIComponent(id)}`, { method: "PATCH", pass: PASS, body: { status: from } }); ORD = ORD.map((x) => (x.id === id ? upd : x)); render(seen); } catch (e) { toast("Could not undo"); } };
+  clearTimeout(undoT); undoT = setTimeout(() => (bar.hidden = true), 6000);
+}
+/* ⋯ details: phone, payment reference, rating, mark unpaid, cancel */
+function moreDialog(o) {
+  const M = $("#smodal"), B = $("#smbox"), tel = String(o.phone || "").replace(/[^\d+]/g, "");
+  B.innerHTML = `<h2>Order #${esc(o.no)}</h2>
+    <p style="margin:0 0 8px"><b>${esc(o.name)}</b>${tel ? ` · <a href="tel:${esc(tel)}">${esc(o.phone)}</a>` : ""} · ${o.mode === "dine" ? (o.table ? "Table " + esc(o.table) : "Dine-in") : "Take-out, " + esc(o.when)}</p>
+    <p class="backend" style="margin:0 0 8px">${esc(o.payL)} · ${o.paid ? "Paid" : "Not paid"} · ${peso(o.total)}</p>
+    ${o.payRef && !o.paid ? `<div class="refbox">Ref no. <strong>${esc(o.payRef)}</strong>. Match it in your ${esc(o.payL)} app, then tap Pay.</div>` : ""}
+    ${o.discount ? `<div class="refbox">Stamp card reward −${peso(o.discount)}. Ask to see the number ${esc(o.phone)} before serving.</div>` : ""}
+    ${o.sp ? `<p>${o.sp.type === "pwd" ? "PWD" : "Senior citizen"} discount −${peso(o.sp.disc)} · ID ${esc(o.sp.idNo)}${o.sp.name ? " · " + esc(o.sp.name) : ""}</p>` : ""}
+    ${o.rating ? `<p>Rated ${"★".repeat(o.rating.stars)}${"☆".repeat(5 - o.rating.stars)}${o.rating.comment ? ` · “${esc(o.rating.comment)}”` : ""}</p>` : ""}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px">
+      ${o.paid ? `<button class="btn ghost" id="mUnpaid">Mark unpaid</button>` : ""}
+      ${["new", "prep", "ready"].includes(o.status) ? `<button class="btn ghost" id="mCancel" style="color:#a3170f">Cancel order</button>` : ""}
+      ${o.status === "done" ? `<button class="btn ghost" id="mBack">Move back to Ready</button>` : ""}
+      <button class="btn" id="mClose">Close</button></div>`;
+  M.hidden = false;
+  const patch = async (body, msg) => { try { const upd = await api(`admin/orders/${encodeURIComponent(o.id)}`, { method: "PATCH", pass: PASS, body }); ORD = ORD.map((x) => (x.id === o.id ? upd : x)); render(seen); M.hidden = true; toast(msg); if (body.status) document.dispatchEvent(new Event("stock-changed")); } catch (e) { toast("Could not save"); } };
+  $("#mClose").onclick = () => (M.hidden = true);
+  const c = $("#mCancel"); if (c) c.onclick = () => { if (c.dataset.sure !== "1") { c.dataset.sure = "1"; c.textContent = "Tap again to cancel"; return; } patch({ status: "cancelled" }, "Order cancelled"); };
+  const u = $("#mUnpaid"); if (u) u.onclick = () => patch({ paid: false }, "Marked unpaid");
+  const bk = $("#mBack"); if (bk) bk.onclick = () => patch({ status: "ready" }, "Moved back to Ready");
+}
+const onTicket = async (e) => {
+  const b = e.target.closest("[data-st],[data-paid],[data-rcpt],[data-slip],[data-more]"); if (!b) return;
+  if (b.dataset.more) { const o = ORD.find((x) => x.id === b.dataset.more); if (o) moreDialog(o); return; }
+  b.disabled = true;
   try {
     let id, body;
-    if (b.dataset.st) { id = b.dataset.o; body = { status: b.dataset.st }; }
+    if (b.dataset.st) { id = b.dataset.o; body = { status: b.dataset.st }; const o = ORD.find((x) => x.id === id); if (o) b.__from = o.status; }
     else if (b.dataset.paid) {
       id = b.dataset.paid; const o = ORD.find((x) => x.id === id);
-      if (o.paid) body = { paid: false };
+      if (o.paid) { b.disabled = false; return moreDialog(o); }
       else {
         const r = window.PRINT ? await window.PRINT.pay(o) : { paidVia: "cash" };
         if (!r) { b.disabled = false; return; }
@@ -155,9 +198,11 @@ $("#rail").addEventListener("click", async (e) => {
     else return;
     const upd = await api(`admin/orders/${encodeURIComponent(id)}`, { method: "PATCH", pass: PASS, body });
     ORD = ORD.map((x) => (x.id === id ? upd : x)); render(seen);
-    if (body.status) document.dispatchEvent(new Event("stock-changed"));
+    if (body.status) { document.dispatchEvent(new Event("stock-changed")); if (b.__from) offerUndo(id, b.__from, `#${upd.no} ${{ prep: "started", ready: "is ready", done: upd.mode === "dine" ? "served" : "picked up" }[body.status] || "updated"}`); }
   } catch (err) { toast("Could not save. Try again"); b.disabled = false; }
-});
+};
+$("#rail").addEventListener("click", onTicket);
+$("#doneGrid").addEventListener("click", onTicket);
 
 function renderSide() {
   /* the menu list is drawn first so a problem in any other box can't leave it empty */

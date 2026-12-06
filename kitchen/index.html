@@ -346,8 +346,66 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
 .formgrid .f{margin:0}
 .rv{border-top:1px solid var(--line);padding:10px 0;font-size:14px}
 .rv .st{color:#e0a325;letter-spacing:1px}
-.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;align-items:start}
+.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;align-items:start;margin-bottom:8px}
 .setgrid .panel{margin:0}
+.setgrid.one{grid-template-columns:1fr}
+.setgrid.one #mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:0 28px;max-height:none;overflow:visible}
+.setsec{font-size:22px;margin:22px 0 2px}.setsec:first-of-type{margin-top:6px}.setsub{margin:0 0 12px}
+/* order board: square tickets */
+.kfil{margin:4px 0 14px}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.kgrid.small{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.kt{position:relative;aspect-ratio:1/1;height:auto;display:flex;flex-direction:column;background:#fffdf8;color:#231511;border-radius:16px;box-shadow:0 3px 0 rgba(0,0,0,.08),0 8px 20px rgba(0,0,0,.12);border:3px solid var(--kc,#c6001f);font-size:14px}
+.kt.s-new{--kc:#c6001f}.kt.s-prep{--kc:#e89400}.kt.s-ready{--kc:#137a3a}.kt.s-done{--kc:#8c8480}.kt.s-cancelled{--kc:#8c8480;opacity:.6}
+.kt.fresh{animation:ktin .5s cubic-bezier(.3,1.5,.5,1),flash 1s ease-in-out .5s 3}
+@keyframes ktin{from{transform:scale(.85);opacity:0}}
+.kt .kh{background:var(--kc);color:#fff;border-radius:12px 12px 0 0;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.kt .kno{font-family:"Archivo Black",sans-serif;font-size:28px;line-height:1}
+.kt .ktype{font-weight:800;font-size:13px;text-align:right;line-height:1.2}
+.kt .ktype small{display:block;font-weight:700;opacity:.9}
+.kt .kb{flex:1;padding:8px 12px 4px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.kt .kb ul{margin:0;padding:0;list-style:none}
+.kt .kb li{padding:3px 0;border-bottom:1px dashed #eadfd9;font-size:15px}.kt .kb li:last-child{border:0}
+.kt .kb li b{font-size:16px}.kt .kb li small{display:block;color:#6d5a55;font-size:12.5px}
+.kt .kmeta{font-size:12.5px;color:#6d5a55;margin:4px 0}
+.kt .kflag{display:inline-block;margin:3px 4px 0 0;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:800;background:#fff1c9;color:#6b4a00}
+.kt .kflag.r{background:#fde3e3;color:#a3170f}
+.kt .kgo{margin:0 10px 8px;border:0;border-radius:12px;background:var(--kc);color:#fff;font-weight:800;font-size:16px;min-height:46px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.kt .kgo:active{transform:scale(.97)}
+.kt .kf{display:flex;gap:6px;padding:0 10px 10px;align-items:center}
+.kt .kf button{flex:1;min-height:36px;border:1px solid #eadfd9;border-radius:10px;background:#fff;color:#231511;font-weight:800;font-size:12.5px;cursor:pointer;padding:0 6px}
+.kt .kf .pay.unpaid{background:#fde3e3;border-color:#f3b9b9;color:#a3170f}.kt .kf .pay.paid{background:#e3f4e8;border-color:#b5dfc2;color:#137a3a}
+.kt .ktime{position:absolute;right:8px;bottom:62px;pointer-events:none}
+.undo{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;gap:14px;align-items:center;background:#1f1210;color:#fff;border-radius:14px;padding:10px 12px 10px 16px;font-weight:700;box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.undo button{border:0;border-radius:10px;background:var(--gold,#feec0b);color:#2a1700;font-weight:800;padding:8px 14px;cursor:pointer}
+/* staff time clock */
+.bigclock{text-align:right}.bigclock b{display:block;font-family:"Archivo Black",sans-serif;font-size:clamp(28px,4vw,44px);line-height:1}.bigclock small{color:var(--mute)}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.ctile{aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;border-radius:18px;border:3px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;padding:12px;transition:transform .15s}
+.ctile:active{transform:scale(.97)}
+.ctile .av{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:#eadfd9;color:#5a4642;font-family:"Archivo Black",sans-serif;font-size:22px}
+.ctile b{font-size:18px}.ctile small{color:var(--mute)}
+.ctile .cst{font-size:12.5px;color:var(--mute);line-height:1.35;min-height:2.7em}
+.ctile .cst i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#1fa34a;margin-right:5px;animation:blink 1.4s infinite}
+.ctile .cgo{margin-top:4px;padding:6px 14px;border-radius:99px;background:var(--red);color:#fff;font-weight:800;font-size:13px}
+.ctile.in{border-color:#1fa34a}.ctile.in .av{background:#1fa34a;color:#fff}.ctile.in .cgo{background:#1f1210}
+.ctile.warn{border-color:#e89400}
+@keyframes blink{50%{opacity:.3}}
+.pinpad{text-align:center}.pinpad h2{margin:6px 0 2px}
+.pinpad .av.big{width:64px;height:64px;border-radius:50%;display:inline-grid;place-items:center;background:var(--red);color:#fff;font-family:"Archivo Black",sans-serif;font-size:24px}
+.pinpad .dots{display:flex;gap:12px;justify-content:center;margin:16px 0 6px}.pinpad .dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink);opacity:.5}.pinpad .dots i.on{background:var(--ink);opacity:1}
+.pinpad .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:300px;margin:0 auto}
+.pinpad .keys button{height:58px;border-radius:14px;border:1px solid var(--line);background:var(--surf);color:var(--ink);font-size:24px;font-weight:800;cursor:pointer}
+.pinpad .keys button[data-k=c],.pinpad .keys button[data-k=b]{font-size:15px}
+.pinpad.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.pinpad.done .tick{display:inline-grid;place-items:center;width:84px;height:84px;border-radius:50%;background:#1fa34a;color:#fff;font-size:44px;animation:ktin .45s cubic-bezier(.3,1.6,.5,1)}
+.pinpad.done .tick.out{background:#1f1210}
+.perr{color:#d23a2e;font-weight:700;min-height:1.3em;margin:4px 0}
+.mrow2{display:flex;gap:8px;flex-wrap:wrap}.mrow2 input{flex:1 1 160px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--surf);color:var(--ink);padding:0 14px;font-size:18px}
+.mtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.panel.inner{background:var(--surf)}.phead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.phead h3{margin:0}
+.dt tfoot td{border-top:2px solid var(--line);padding-top:8px}
 @media(max-width:480px){.top .logo{font-size:15px}.top .logo span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58vw}}
 .timer{display:inline-block;font-weight:800;font-size:12px;padding:1px 7px;border-radius:6px;margin-right:4px}
 .timer.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:#137a3a}.timer.warn{background:#fff1c9;color:#7a4b00}.timer.late{background:#d1221a;color:#fff;animation:pulse 1.2s ease-in-out infinite}.timer.done{background:#eee;color:#555}
@@ -389,6 +447,7 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
   <button role="tab" data-tab="expenses" aria-selected="false">Expenses <span class="badge" id="billBadge" hidden></span></button>
   <button role="tab" data-tab="stock" aria-selected="false">Stock <span class="badge" id="lowBadge" hidden></span></button>
   <button role="tab" data-tab="menu" aria-selected="false">Menu</button>
+  <button role="tab" data-tab="staff" aria-selected="false">Staff</button>
   <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
 </nav>
 
@@ -403,7 +462,9 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
     </div>
   </div>
   <div class="stats" id="stats"></div>
-  <div class="rail" id="rail"></div>
+  <div class="chips kfil" id="kfil" role="group" aria-label="Show orders"></div>
+  <div class="kgrid" id="rail"></div>
+  <details class="panel" id="doneBox" style="margin-top:16px"><summary><h3 style="display:inline">Completed and cancelled</h3> <span class="backend" id="doneCount"></span></summary><div class="kgrid small" id="doneGrid" style="margin-top:12px"></div></details>
 </div>
 
 <!-- SALES -->
@@ -449,9 +510,17 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
   <div class="savebar" id="menuSave" hidden><span>You have unsaved menu changes</span><span style="display:flex;gap:8px"><button class="btn ghost" id="menuUndo" style="background:#fff;color:#231511">Undo</button><button class="btn gold" id="menuSaveBtn">Save menu</button></span></div>
 </div>
 
+<!-- STAFF: time clock + attendance -->
+<div class="ownwrap" id="staffView" data-view="staff" hidden>
+  <div class="ohead"><div><h1>Time clock</h1><div class="backend" id="clockSub"></div></div><div class="bigclock"><b id="bigClock"></b><small id="bigDate"></small></div></div>
+  <div class="cgrid" id="clockGrid"><p class="backend">Loading…</p></div>
+  <section class="panel" style="margin-top:20px"><h3>Manager</h3><div id="mgrBody"></div></section>
+</div>
+
 <!-- SETTINGS -->
 <div class="ownwrap" id="setView" data-view="settings" hidden>
-  <div class="ohead"><div><h1>Settings</h1><div class="backend">What customers see on the menu.</div></div></div>
+  <div class="ohead"><div><h1>Settings</h1><div class="backend">Shop, payments, receipts and menu.</div></div></div>
+  <h2 class="setsec">Shop and ordering</h2><p class="backend setsub">What customers see on the menu.</p>
   <div class="setgrid">
     <div class="panel"><h3>Ordering</h3>
       <label class="toggle" style="margin-bottom:12px"><input type="checkbox" id="accepting"> Taking online orders</label>
@@ -459,6 +528,9 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
       <div class="f"><label for="promoIn">Promo banner on the menu (leave empty to hide)</label><input id="promoIn" type="text" maxlength="140" placeholder="Free Coke for every Barkada Box today!"></div>
       <button class="btn" id="saveOrdering">Save</button>
     </div>
+    <div class="panel"><h3>Table QR codes</h3><p class="backend" style="margin:-4px 0 10px">Each code opens the menu with the table number filled in.</p>
+      <label class="toggle" style="margin:0 0 6px"><input type="checkbox" id="tablesOn"> Table numbers</label>
+      <p class="backend" id="tablesTxt" style="margin:0 0 12px"></p><div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f" style="margin:0;flex:1 1 110px"><label for="nTables">Tables</label><input id="nTables" type="text" inputmode="numeric" value="10"></div><button class="btn sm" id="mkQR">Make QR codes</button></div></div>
     <div class="panel"><h3>Stamp card</h3>
       <label class="toggle" style="margin-bottom:12px"><input type="checkbox" id="rwOn"> Stamp card is on</label>
       <div class="formgrid">
@@ -469,6 +541,9 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
       <p class="backend">Customers enter their mobile number at checkout. When a reward is used, the kitchen card shows the number so staff can check it.</p>
       <button class="btn" id="saveRewards">Save</button>
     </div>
+  </div>
+  <h2 class="setsec">Payments and receipts</h2><p class="backend setsub">How you take payment and what prints on the receipt.</p>
+  <div class="setgrid">
     <div class="panel"><h3>Receipt printer</h3><div id="printSet"></div></div>
     <div class="panel"><h3>Business details on receipts</h3>
       <p class="backend" style="margin-top:-4px">Printed at the top of every receipt. Copy them from your BIR Certificate of Registration (Form 2303).</p>
@@ -485,11 +560,12 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
       <label class="toggle"><input type="checkbox" id="vatReg"> Our business is VAT-registered</label>
       <p class="backend" style="margin:8px 0 0">Tick this only if you are VAT-registered with BIR. Their share then also skips the 12% VAT: price ÷ 1.12, then 20% off. If you're not VAT-registered, it's simply 20% off.</p>
     </div>
-    <div class="panel"><h3>Table QR codes</h3><p class="backend" style="margin:-4px 0 10px">Each code opens the menu with the table number filled in.</p>
-      <label class="toggle" style="margin:0 0 6px"><input type="checkbox" id="tablesOn"> Table numbers</label>
-      <p class="backend" id="tablesTxt" style="margin:0 0 12px"></p><div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f" style="margin:0;flex:1 1 110px"><label for="nTables">Tables</label><input id="nTables" type="text" inputmode="numeric" value="10"></div><button class="btn sm" id="mkQR">Make QR codes</button></div></div>
+  </div>
+  <h2 class="setsec">Menu</h2><p class="backend setsub">Sold out items and photos.</p>
+  <div class="setgrid one">
     <div class="panel"><h3>Menu and photos</h3><p class="backend" style="margin:-4px 0 6px">Mark items sold out, or upload a real photo to replace the preview.</p><div id="mlist"></div></div>
   </div>
+
   <section class="panel" id="qrsec" hidden style="margin-top:18px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><h3 style="margin:0">QR codes for your tables</h3><span class="backend" id="qrlink"></span></div><div class="qrgrid" id="qrgrid"></div><p class="backend" style="margin-top:12px">Print this page or screenshot each code, then put one on each table.</p></section>
 </div>
 
@@ -505,5 +581,6 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
 <script src="/kitchen/expenses.js?v=20261204d"></script>
 <script src="/kitchen/menu.js?v=20261204d"></script>
 <script src="/kitchen/print.js?v=20261204d"></script>
+<script src="/kitchen/staff.js?v=20261204d"></script>
 </body>
 </html>
