@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Uncle Tenders Owner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/kitchen/app.css?v=20261207">
+</head>
+<body class="own" data-role="owner">
+<header class="top"><div class="wrap">
+  <span class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#feec0b"/><use href="#td" transform="translate(20 22) rotate(-18) scale(.95)"/></svg><span>Uncle Tenders Owner</span></span>
+  <span class="sp"></span><span class="rolelinks" id="roleLinks" hidden><a href="/kitchen/" target="_blank" rel="noopener">Kitchen screen</a><a href="/cashier/" target="_blank" rel="noopener">Cashier screen</a></span><button class="btn sm ghost" id="lock" hidden style="color:#fff;border-color:rgba(255,255,255,.4)">Log out</button>
+</div></header>
+<div class="gate" id="gate">
+  <h2>Owner login</h2><p style="color:var(--mute);margin:0 0 16px">For the owner only. Enter your owner passcode.</p>
+  <form id="gateForm">
+    <div class="f" id="f-pass"><label for="pass">Passcode</label><input id="pass" type="password" autocomplete="current-password"><span class="err" id="passErr">That passcode didn't match</span></div>
+    <button class="btn" id="unlock" type="submit" style="width:100%">Open owner page</button>
+  </form>
+</div>
+<nav class="tabs" id="tabs" hidden role="tablist">
+  <button role="tab" data-tab="orders" aria-selected="true">Orders <span class="badge" id="reqBadge" hidden></span></button>
+  <button role="tab" data-tab="sales" aria-selected="false">Sales</button>
+  <button role="tab" data-tab="customers" aria-selected="false">Customers</button>
+  <button role="tab" data-tab="expenses" aria-selected="false">Expenses <span class="badge" id="billBadge" hidden></span></button>
+  <button role="tab" data-tab="stock" aria-selected="false">Stock <span class="badge" id="lowBadge" hidden></span></button>
+  <button role="tab" data-tab="menu" aria-selected="false">Menu</button>
+  <button role="tab" data-tab="staff" aria-selected="false">Staff</button>
+  <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+</nav>
+<!-- ORDERS -->
+<div class="ownwrap" id="dash" data-view="orders" hidden>
+  <div id="banner"></div><div class="reqbar" id="reqbar"></div><div id="lowAlert"></div>
+  <div class="ohead">
+    <div><h1 id="dayTitle">Today's orders</h1><div class="backend" id="sync">Connecting…</div></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <label class="daypick" for="day">Day <input type="date" id="day"></label>
+      <label class="toggle"><input type="checkbox" id="sound"> Sound on new order</label>
+    </div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="chips kfil" id="kfil" role="group" aria-label="Show orders"></div>
+  <div class="kgrid" id="rail"></div>
+  <details class="panel" id="doneBox" style="margin-top:16px"><summary><h3 style="display:inline">Completed and cancelled</h3> <span class="backend" id="doneCount"></span></summary><div class="kgrid small" id="doneGrid" style="margin-top:12px"></div></details>
+</div>
+<!-- SALES -->
+<div class="ownwrap" id="salesView" data-view="sales" hidden>
+  <div class="ohead"><div><h1>Sales</h1><div class="backend" id="salesSub"></div></div><div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="csvBtn">Download month (Excel)</button><button class="btn ghost" id="printBtn">Print</button></div></div>
+  <div class="rng" id="rng">
+    <button class="chip" data-r="today" aria-pressed="true">Today</button><button class="chip" data-r="yesterday" aria-pressed="false">Yesterday</button><button class="chip" data-r="7" aria-pressed="false">Last 7 days</button><button class="chip" data-r="30" aria-pressed="false">Last 30 days</button><button class="chip" data-r="month" aria-pressed="false">This month</button><button class="chip" data-r="lastmonth" aria-pressed="false">Last month</button>
+    <span style="display:inline-flex;gap:6px;align-items:center"><input type="date" id="sFrom" aria-label="From"> to <input type="date" id="sTo" aria-label="To"><button class="btn sm" id="sGo">Show</button></span>
+  </div>
+  <div id="salesBody"><p class="backend">Loading…</p></div>
+</div>
+<!-- CUSTOMERS -->
+<div class="ownwrap" id="custView" data-view="customers" hidden>
+  <div class="ohead"><div><h1>Customers</h1><div class="backend">Customers who ordered with a mobile number. Updated when the kitchen starts their order.</div></div></div>
+  <div id="custBody"><p class="backend">Loading…</p></div>
+</div>
+<!-- EXPENSES -->
+<div class="ownwrap" id="expView" data-view="expenses" hidden>
+  <div class="ohead"><div><h1>Expenses</h1><div class="backend">Costs and bills. Restocks with a cost are added here automatically.</div></div><button class="btn ghost" id="expDl">Download month (Excel)</button></div>
+  <div id="expBody"><p class="backend">Loading…</p></div>
+</div>
+<!-- STOCK -->
+<div class="ownwrap" id="stockView" data-view="stock" hidden>
+  <div class="ohead">
+    <div><h1>Stock</h1><div class="backend">Used up automatically when you tap Start preparing, and put back if a started order is cancelled.</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="stockDl">Download month (Excel)</button><button class="btn ghost" id="refreshStock">Refresh</button><button class="btn" id="addItem">Add stock item</button></div>
+  </div>
+  <div id="sampleNote"></div>
+  <div class="stats" id="stockStats"></div>
+  <div class="chips" id="grpChips" style="margin-bottom:14px"></div>
+  <div id="stockList"><p class="backend">Loading stock…</p></div>
+  <details class="panel" id="usagePanel"><summary><h3 style="display:inline">How much each order uses</h3></summary><div id="usageBody" style="margin-top:12px"></div></details>
+  <div class="panel"><h3>Recent stock changes</h3><div id="stockLog"></div></div>
+</div>
+<!-- MENU EDITOR -->
+<div class="ownwrap" id="menuView" data-view="menu" hidden>
+  <div class="ohead"><div><h1>Menu</h1><div class="backend">Change prices, items, flavors and dips. Customers see changes right after you save. Orders already placed keep their old prices.</div></div></div>
+  <div id="menuBody"><p class="backend">Loading…</p></div>
+  <div class="savebar" id="menuSave" hidden><span>You have unsaved menu changes</span><span style="display:flex;gap:8px"><button class="btn ghost" id="menuUndo" style="background:#fff;color:#231511">Undo</button><button class="btn gold" id="menuSaveBtn">Save menu</button></span></div>
+</div>
+<!-- STAFF: time clock + attendance -->
+<div class="ownwrap" id="staffView" data-view="staff" hidden>
+  <div class="ohead"><div><h1>Time clock</h1><div class="backend" id="clockSub"></div></div><div class="bigclock"><b id="bigClock"></b><small id="bigDate"></small></div></div>
+  <div class="cgrid" id="clockGrid"><p class="backend">Loading…</p></div>
+  <section class="panel" style="margin-top:20px"><h3>Manager</h3><div id="mgrBody"></div></section>
+</div>
+<!-- SETTINGS -->
+<div class="ownwrap" id="setView" data-view="settings" hidden>
+  <div class="ohead"><div><h1>Settings</h1><div class="backend">Shop, payments, receipts and menu.</div></div></div>
+  <h2 class="setsec">Shop and ordering</h2><p class="backend setsub">What customers see on the menu.</p>
+  <div class="setgrid">
+    <div class="panel"><h3>Ordering</h3>
+      <label class="toggle" style="margin-bottom:12px"><input type="checkbox" id="accepting"> Taking online orders</label>
+      <div class="f"><label for="waitIn">Usual wait time shown to customers (minutes, 0 to hide)</label><input id="waitIn" type="text" inputmode="numeric" placeholder="15"></div>
+      <div class="f"><label for="promoIn">Promo banner on the menu (leave empty to hide)</label><input id="promoIn" type="text" maxlength="140" placeholder="Free Coke for every Barkada Box today!"></div>
+      <button class="btn" id="saveOrdering">Save</button>
+    </div>
+    <div class="panel"><h3>Table QR codes</h3><p class="backend" style="margin:-4px 0 10px">Each code opens the menu with the table number filled in.</p>
+      <label class="toggle" style="margin:0 0 6px"><input type="checkbox" id="tablesOn"> Table numbers</label>
+      <p class="backend" id="tablesTxt" style="margin:0 0 12px"></p><div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="f" style="margin:0;flex:1 1 110px"><label for="nTables">Tables</label><input id="nTables" type="text" inputmode="numeric" value="10"></div><button class="btn sm" id="mkQR">Make QR codes</button></div></div>
+    <div class="panel"><h3>Stamp card</h3>
+      <label class="toggle" style="margin-bottom:12px"><input type="checkbox" id="rwOn"> Stamp card is on</label>
+      <div class="formgrid">
+        <div class="f"><label for="rwNeed">Stamps for a reward</label><input id="rwNeed" type="text" inputmode="numeric"></div>
+        <div class="f"><label for="rwMin">Min. order for a stamp (₱)</label><input id="rwMin" type="text" inputmode="numeric"></div>
+        <div class="f"><label for="rwVal">Reward value (₱ off)</label><input id="rwVal" type="text" inputmode="numeric"></div>
+      </div>
+      <p class="backend">Customers enter their mobile number at checkout. When a reward is used, the kitchen card shows the number so staff can check it.</p>
+      <button class="btn" id="saveRewards">Save</button>
+    </div>
+  </div>
+  <h2 class="setsec">Payments and receipts</h2><p class="backend setsub">How you take payment and what prints on the receipt.</p>
+  <div class="setgrid">
+    <div class="panel"><h3>Receipt printer</h3><div id="printSet"></div></div>
+    <div class="panel"><h3>Business details on receipts</h3>
+      <p class="backend" style="margin-top:-4px">Printed at the top of every receipt. Copy them from your BIR Certificate of Registration (Form 2303).</p>
+      <div class="f"><label for="bzTrade">Business name</label><input id="bzTrade" type="text" maxlength="60" placeholder="Uncle Tenders"></div>
+      <div class="f"><label for="bzOwner">Registered name <small class="backend">owner or company, as on your BIR papers</small></label><input id="bzOwner" type="text" maxlength="80" placeholder="Juan Dela Cruz"></div>
+      <div class="f"><label for="bzAddr">Business address</label><textarea id="bzAddr" maxlength="200" placeholder="123 Rizal St, Brgy. San Roque, Quezon City"></textarea></div>
+      <div class="formgrid"><div class="f"><label for="bzTin">TIN</label><input id="bzTin" type="text" maxlength="25" inputmode="numeric" placeholder="000-000-000"></div>
+      <div class="f"><label for="bzBranch">Branch code</label><input id="bzBranch" type="text" maxlength="10" inputmode="numeric" placeholder="00000"></div></div>
+      <div class="f"><label for="bzPhone">Phone <small class="backend">optional</small></label><input id="bzPhone" type="tel" maxlength="40"></div>
+      <button class="btn" id="saveBiz">Save</button>
+    </div>
+    <div class="panel"><h3>Senior citizen and PWD discount</h3>
+      <p class="backend" style="margin-top:-4px">Tap <strong>Senior citizen</strong> or <strong>PWD</strong> in the Take payment window. The discount is 20% of the senior's or PWD's share of the order. Check their ID and write down the ID number.</p>
+      <label class="toggle"><input type="checkbox" id="vatReg"> Our business is VAT-registered</label>
+      <p class="backend" style="margin:8px 0 0">Tick this only if you are VAT-registered with BIR. Their share then also skips the 12% VAT: price ÷ 1.12, then 20% off. If you're not VAT-registered, it's simply 20% off.</p>
+    </div>
+  </div>
+  <h2 class="setsec">Passcodes</h2><p class="backend setsub">Give the kitchen and the cashier their own passcode, so they never need yours.</p>
+  <div class="setgrid">
+    <div class="panel"><h3>Kitchen and cashier passcodes</h3>
+      <p class="backend" style="margin-top:-4px">Kitchen screen: <b>/kitchen/</b> (orders only, no money). Cashier screen: <b>/cashier/</b> (orders, payments, stock). Your own passcode (OWNER_PASS) opens every screen.</p>
+      <div class="formgrid"><div class="f"><label for="pcKitchen">Kitchen passcode <small class="backend" id="pcKitchenSt"></small></label><input id="pcKitchen" type="text" maxlength="40" autocomplete="off" placeholder="at least 4 characters"></div>
+      <div class="f"><label for="pcCashier">Cashier passcode <small class="backend" id="pcCashierSt"></small></label><input id="pcCashier" type="text" maxlength="40" autocomplete="off" placeholder="at least 4 characters"></div></div>
+      <p class="backend" style="margin-top:0">Leave a box empty to keep the current passcode. Changing one logs that screen out.</p>
+      <button class="btn" id="savePasses">Save passcodes</button>
+    </div>
+  </div>
+  <h2 class="setsec">Menu</h2><p class="backend setsub">Sold out items and photos.</p>
+  <div class="setgrid one">
+    <div class="panel"><h3>Menu and photos</h3><p class="backend" style="margin:-4px 0 6px">Mark items sold out, or upload a real photo to replace the preview.</p><div id="mlist"></div></div>
+  </div>
+
+  <section class="panel" id="qrsec" hidden style="margin-top:18px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><h3 style="margin:0">QR codes for your tables</h3><span class="backend" id="qrlink"></span></div><div class="qrgrid" id="qrgrid"></div><p class="backend" style="margin-top:12px">Print this page or screenshot each code, then put one on each table.</p></section>
+</div>
+<div class="modal" id="smodal" hidden><div class="mbox" role="dialog" aria-modal="true" id="smbox"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/common.js?v=20261207"></script>
+<script src="/qr.js?v=20261207"></script>
+<script src="/kitchen/xlsx.js?v=20261207"></script>
+<script src="/kitchen/kitchen.js?v=20261207"></script>
+<script src="/kitchen/stock.js?v=20261207"></script>
+<script src="/kitchen/sales.js?v=20261207"></script>
+<script src="/kitchen/customers.js?v=20261207"></script>
+<script src="/kitchen/expenses.js?v=20261207"></script>
+<script src="/kitchen/menu.js?v=20261207"></script>
+<script src="/kitchen/print.js?v=20261207"></script>
+<script src="/kitchen/staff.js?v=20261207"></script>
+</body>
+</html>

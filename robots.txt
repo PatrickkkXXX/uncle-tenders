@@ -1,2 +1,5 @@
 User-agent: *
 Disallow: /api/
+Disallow: /owner/
+Disallow: /cashier/
+Disallow: /kitchen/

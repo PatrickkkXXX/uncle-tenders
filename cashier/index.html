@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Uncle Tenders Cashier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/kitchen/app.css?v=20261207">
+</head>
+<body class="own" data-role="cashier">
+<header class="top"><div class="wrap">
+  <span class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#feec0b"/><use href="#td" transform="translate(20 22) rotate(-18) scale(.95)"/></svg><span>Uncle Tenders Cashier</span></span>
+  <span class="sp"></span><button class="btn sm ghost" id="lock" hidden style="color:#fff;border-color:rgba(255,255,255,.4)">Log out</button>
+</div></header>
+<div class="gate" id="gate">
+  <h2>Cashier login</h2><p style="color:var(--mute);margin:0 0 16px">Enter the cashier passcode.</p>
+  <form id="gateForm">
+    <div class="f" id="f-pass"><label for="pass">Passcode</label><input id="pass" type="password" autocomplete="current-password"><span class="err" id="passErr">That passcode didn't match</span></div>
+    <button class="btn" id="unlock" type="submit" style="width:100%">Open cashier</button>
+  </form>
+</div>
+<nav class="tabs" id="tabs" hidden role="tablist">
+  <button role="tab" data-tab="orders" aria-selected="true">Orders <span class="badge" id="reqBadge" hidden></span></button>
+  <button role="tab" data-tab="stock" aria-selected="false">Stock <span class="badge" id="lowBadge" hidden></span></button>
+  <button role="tab" data-tab="soldout" aria-selected="false">Sold out</button>
+  <button role="tab" data-tab="staff" aria-selected="false">Time clock</button>
+  <button role="tab" data-tab="printer" aria-selected="false">Printer</button>
+</nav>
+<!-- ORDERS -->
+<div class="ownwrap" id="dash" data-view="orders" hidden>
+  <div id="banner"></div><div class="reqbar" id="reqbar"></div><div id="lowAlert"></div>
+  <div class="ohead">
+    <div><h1 id="dayTitle">Today's orders</h1><div class="backend" id="sync">Connecting…</div></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <label class="daypick" for="day">Day <input type="date" id="day"></label>
+      <label class="toggle"><input type="checkbox" id="sound"> Sound on new order</label>
+    </div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="chips kfil" id="kfil" role="group" aria-label="Show orders"></div>
+  <div class="kgrid" id="rail"></div>
+  <details class="panel" id="doneBox" style="margin-top:16px"><summary><h3 style="display:inline">Completed and cancelled</h3> <span class="backend" id="doneCount"></span></summary><div class="kgrid small" id="doneGrid" style="margin-top:12px"></div></details>
+</div>
+<!-- STOCK -->
+<div class="ownwrap" id="stockView" data-view="stock" hidden>
+  <div class="ohead">
+    <div><h1>Stock</h1><div class="backend">Used up automatically when you tap Start preparing, and put back if a started order is cancelled.</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="stockDl">Download month (Excel)</button><button class="btn ghost" id="refreshStock">Refresh</button><button class="btn" id="addItem">Add stock item</button></div>
+  </div>
+  <div id="sampleNote"></div>
+  <div class="stats" id="stockStats"></div>
+  <div class="chips" id="grpChips" style="margin-bottom:14px"></div>
+  <div id="stockList"><p class="backend">Loading stock…</p></div>
+  <details class="panel" id="usagePanel"><summary><h3 style="display:inline">How much each order uses</h3></summary><div id="usageBody" style="margin-top:12px"></div></details>
+  <div class="panel"><h3>Recent stock changes</h3><div id="stockLog"></div></div>
+</div>
+<!-- SOLD OUT -->
+<div class="ownwrap" id="setView" data-view="soldout" hidden>
+  <div class="ohead"><div><h1>Sold out and ordering</h1><div class="backend">Mark items sold out, or pause online orders when the shop is too busy.</div></div></div>
+  <div class="panel"><label class="toggle"><input type="checkbox" id="accepting"> Taking online orders</label></div>
+  <div class="panel"><h3>Menu items</h3><p class="backend" style="margin:-4px 0 6px">Tick Sold out and customers can't order it until you untick it.</p><div id="mlist"></div></div>
+</div>
+<!-- STAFF: time clock + attendance -->
+<div class="ownwrap" id="staffView" data-view="staff" hidden>
+  <div class="ohead"><div><h1>Time clock</h1><div class="backend" id="clockSub"></div></div><div class="bigclock"><b id="bigClock"></b><small id="bigDate"></small></div></div>
+  <div class="cgrid" id="clockGrid"><p class="backend">Loading…</p></div>
+</div>
+<!-- PRINTER -->
+<div class="ownwrap" data-view="printer" hidden id="printView">
+  <div class="ohead"><div><h1>Receipt printer</h1><div class="backend">Saved on this device only.</div></div></div>
+  <div class="setgrid"><div class="panel"><h3>Receipt printer</h3><div id="printSet"></div></div></div>
+</div>
+<div class="modal" id="smodal" hidden><div class="mbox" role="dialog" aria-modal="true" id="smbox"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/common.js?v=20261207"></script>
+<script src="/kitchen/xlsx.js?v=20261207"></script>
+<script src="/kitchen/kitchen.js?v=20261207"></script>
+<script src="/kitchen/stock.js?v=20261207"></script>
+<script src="/kitchen/print.js?v=20261207"></script>
+<script src="/kitchen/staff.js?v=20261207"></script>
+</body>
+</html>

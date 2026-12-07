@@ -126,6 +126,17 @@ async function casJSON(store, key, fn, init) {
   throw new Error("busy: " + key);
 }
 
+const passHash = (role, p) => createHash("sha256").update(`ut-role:${role}:${p}`).digest("hex");
+/* which passcode was used: OWNER_PASS (Netlify setting) = owner; the kitchen and cashier passcodes are set by the owner */
+async function roleOf(req) {
+  const own = ownerCheck(req);
+  if (own === "setup") return "setup";
+  if (own) return "owner";
+  const got = req.headers.get("x-owner-pass") || ""; if (!got) return null;
+  const d = (await shop().get("passes", { type: "json" })) || {};
+  for (const k of ["cashier", "kitchen"]) if (d[k]) { try { if (timingSafeEqual(Buffer.from(d[k]), Buffer.from(passHash(k, got)))) return k; } catch (e) {} }
+  return null;
+}
 function ownerCheck(req) {
   const want = env("OWNER_PASS");
   if (!want) return "setup";
@@ -498,13 +509,38 @@ export default async (req) => {
 
     // ----- owner -----
     if (parts[0] === "admin") {
-      const ok = ownerCheck(req);
-      if (ok === "setup") return bad("setup", 503);
-      if (!ok) {
+      const role = await roleOf(req);
+      if (role === "setup") return bad("setup", 503);
+      if (!role) {
         await new Promise((r) => setTimeout(r, 1200));
         return bad("unauthorized", 401);
       }
-      if (parts[1] === "check") return json({ ok: true });
+      if (parts[1] === "check") return json({ ok: true, role });
+      /* what the kitchen and cashier passcodes may do; the owner passcode can do everything */
+      if (role !== "owner") {
+        const p1 = parts[1], allowed =
+          (p1 === "orders" && (method === "GET" || method === "PATCH")) ||
+          (p1 === "requests" && method === "PATCH") ||
+          (p1 === "clock" && method === "POST") || (p1 === "staff" && !parts[2] && method === "GET") ||
+          (role === "cashier" && ((p1 === "stock" && !parts[2] && method === "GET") || (p1 === "stock" && parts[2] === "adjust" && method === "POST") || (p1 === "settings" && method === "PUT")));
+        if (!allowed) return bad("forbidden", 403);
+        if (role === "kitchen" && p1 === "orders" && method === "PATCH") {
+          const peek = await req.clone().json().catch(() => ({}));
+          if (Object.keys(peek).some((k) => k !== "status")) return bad("forbidden", 403); /* kitchen can only move orders along */
+        }
+        if (role === "cashier" && p1 === "settings") {
+          const peek = await req.clone().json().catch(() => ({}));
+          if (Object.keys(peek).some((k) => !["soldOut", "accepting"].includes(k))) return bad("forbidden", 403);
+        }
+      }
+      /* owner sets the kitchen and cashier passcodes */
+      if (parts[1] === "passes" && method === "GET") { const d = (await shop().get("passes", { type: "json" })) || {}; return json({ kitchen: !!d.kitchen, cashier: !!d.cashier }); }
+      if (parts[1] === "passes" && method === "PUT") {
+        const b = await req.json().catch(() => ({}));
+        for (const k of ["kitchen", "cashier"]) if (b[k] !== undefined && b[k] !== "" && (typeof b[k] !== "string" || b[k].length < 4 || b[k].length > 40)) return bad("pass_format");
+        const r2 = await casJSON(shop(), "passes", (d) => { for (const k of ["kitchen", "cashier"]) { if (b[k] === "") delete d[k]; else if (b[k]) d[k] = passHash(k, b[k]); } }, {});
+        return json({ kitchen: !!r2.data.kitchen, cashier: !!r2.data.cashier });
+      }
 
       if (parts[1] === "orders" && !parts[2] && method === "GET") {
         const q = url.searchParams.get("day") || "";

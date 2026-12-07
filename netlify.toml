@@ -5,9 +5,23 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
-# Keep the kitchen page out of search engines and never cached.
+# Keep the staff pages out of search engines and never cached.
 [[headers]]
   for = "/kitchen/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-store"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
+  for = "/owner/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-store"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
+  for = "/cashier/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
     Cache-Control = "no-store"

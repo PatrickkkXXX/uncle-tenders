@@ -40,6 +40,16 @@ Fill in **Settings → Business details on receipts** (business name, registered
 ## Senior citizen and PWD discount
 In **Take payment**, tap **Senior citizen** or **PWD**, check their ID and type the ID number (name is optional). For a group, set how many people share the order and how many have an ID; the discount is 20% of their share. If your business is VAT-registered, tick **Settings → Senior citizen and PWD discount → VAT-registered** so their share also skips the 12% VAT. The receipt shows the discount, the ID number and a signature line, and the monthly sales file has a **Senior & PWD** sheet listing every one.
 
+## The four pages
+| Page | Address | Passcode | For |
+|---|---|---|---|
+| Menu | `/` | none | Customers |
+| Owner | `/owner/` | your `OWNER_PASS` | Everything: orders, sales, customers, expenses, stock, menu, staff and pay, settings |
+| Kitchen | `/kitchen/` | kitchen passcode | Big order tickets (no prices): Start → Ready → Served, time clock |
+| Cashier | `/cashier/` | cashier passcode | Orders with paid / not paid, take payment, receipts, stock counts, sold out, time clock, printer |
+
+Set the kitchen and cashier passcodes on the owner page: **Settings → Passcodes**. Your owner passcode also opens the kitchen and cashier pages.
+
 ## Staff time clock
 Kitchen page → **Staff**. First set a **manager PIN**, then add employees (name, job, pay per day or per hour, and a 4–6 digit PIN). Employees tap their name and type their PIN to time in and out. With the manager PIN you see hours, days and estimated pay (1st–15th, 16th–end, week or month), fix forgotten time-outs, add shifts and download the timesheet to Excel. Pay is an estimate: no overtime, holiday pay or deductions.
 

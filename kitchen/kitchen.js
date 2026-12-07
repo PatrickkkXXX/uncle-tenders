@@ -1,9 +1,14 @@
-/* Kitchen (owner) view. Every request carries the passcode; the server checks it against OWNER_PASS. */
+/* Shared script for the owner (/owner/), cashier (/cashier/) and kitchen (/kitchen/) pages.
+   Every request carries the passcode; the server decides what that passcode may do. */
 (async () => {
 const { esc, peso, pic, api, dayKey, clock } = UT;
-const $ = (s) => document.querySelector(s);
+const ROLE = document.body.dataset.role || "owner";
+/* parts of the page that aren't on this screen get a throwaway element, so the shared code never breaks */
+const $ = (s) => document.querySelector(s) || document.createElement("div");
+const CAN = { pay: ROLE !== "kitchen", money: ROLE !== "kitchen", cancel: ROLE !== "kitchen" };
 function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 2400); }
-const ss = { get() { try { return sessionStorage.getItem("ut-pass") || ""; } catch (e) { return ""; } }, set(v) { try { v ? sessionStorage.setItem("ut-pass", v) : sessionStorage.removeItem("ut-pass"); } catch (e) {} } };
+const SK = "ut-pass-" + ROLE, ss = { get() { try { return localStorage.getItem(SK) || sessionStorage.getItem(SK) || ""; } catch (e) { return ""; } }, set(v) { try { if (v) { sessionStorage.setItem(SK, v); if (ROLE !== "owner") localStorage.setItem(SK, v); } else { sessionStorage.removeItem(SK); localStorage.removeItem(SK); } } catch (e) {} } };
+const ALLOW = { owner: ["owner"], cashier: ["cashier", "owner"], kitchen: ["kitchen", "cashier", "owner"] }[ROLE] || ["owner"];
 const STATUS = [["new", "New"], ["prep", "Preparing"], ["ready", "Ready"], ["done", "Completed"]];
 
 await UT.load();
@@ -11,14 +16,15 @@ const M = UT.menu.items, byId = UT.byId;
 let PASS = ss.get(), ORD = [], SET = { accepting: true, soldOut: {}, photos: {} }, seen = null, audio = null, timer = null, DAY = dayKey(Date.now());
 
 async function login(p) {
-  try { await api("admin/check", { pass: p }); return "ok"; }
+  try { const r = await api("admin/check", { pass: p }); return ALLOW.includes(r.role) ? "ok" : "wrongpage"; }
   catch (e) { return e.code === "setup" ? "setup" : e.status === 401 ? "bad" : "down"; }
 }
 $("#gateForm").onsubmit = async (e) => {
   e.preventDefault(); const p = $("#pass").value; if (!p) return;
   const b = $("#unlock"); b.disabled = true; b.textContent = "Checking…";
-  const r = await login(p); b.disabled = false; b.textContent = "Open kitchen view";
-  const msg = { bad: "That passcode didn't match", setup: "The passcode isn't set up yet. Add OWNER_PASS in Netlify (see README).", down: "Can't reach the server. Check the connection." }[r];
+  const label = b.dataset.label || b.textContent; b.dataset.label = label;
+  const r = await login(p); b.disabled = false; b.textContent = label;
+  const msg = { bad: "That passcode didn't match", wrongpage: "That passcode is for a different page.", setup: "The passcode isn't set up yet. Add OWNER_PASS in Netlify (see README).", down: "Can't reach the server. Check the connection." }[r];
   $("#passErr").textContent = msg || ""; $("#f-pass").classList.toggle("bad", r !== "ok");
   if (r === "ok") { PASS = p; ss.set(p); start(); }
 };
@@ -26,8 +32,9 @@ $("#lock").onclick = () => { ss.set(""); PASS = ""; clearTimeout(timer); locatio
 
 async function start() {
   $("#gate").hidden = true; $("#lock").hidden = false; $("#tabs").hidden = false; showTab(location.hash.replace("#", "") || "orders");
-  window.KITCHEN = { pass: PASS, toast, showTab, sets: () => SET, call: (path, o = {}) => api(path, { ...o, pass: PASS }) }; document.dispatchEvent(new Event("kitchen-ready"));
+  window.KITCHEN = { role: ROLE, pass: PASS, toast, showTab, sets: () => SET, call: (path, o = {}) => api(path, { ...o, pass: PASS }) }; document.dispatchEvent(new Event("kitchen-ready"));
   $("#day").value = DAY; $("#day").max = dayKey(Date.now());
+  if (ROLE === "owner") { $("#roleLinks").hidden = false; loadPasses(); }
   await loadState(); loop();
   setInterval(loadState, 60000);
   setInterval(() => { if (lastOk) $("#sync").textContent = `Live · checked ${Math.max(0, Math.round((Date.now() - lastOk) / 1000))}s ago`; }, 1000);
@@ -35,12 +42,25 @@ async function start() {
   addEventListener("focus", () => loadOrders());
   addEventListener("online", () => loadOrders());
 }
+/* owner: kitchen and cashier passcodes */
+async function loadPasses() {
+  try { const r = await api("admin/passes", { pass: PASS }); showPass(r); } catch (e) {}
+}
+function showPass(r) { $("#pcKitchenSt").textContent = r.kitchen ? "· set" : "· not set yet"; $("#pcCashierSt").textContent = r.cashier ? "· set" : "· not set yet"; }
+$("#savePasses").onclick = async () => {
+  const k = $("#pcKitchen").value.trim(), c = $("#pcCashier").value.trim(), body = {};
+  if (k) body.kitchen = k; if (c) body.cashier = c;
+  if (!k && !c) return toast("Type a new passcode first");
+  if ((k && k.length < 4) || (c && c.length < 4)) return toast("Use at least 4 characters");
+  if ([k, c].includes(PASS)) return toast("Use a different passcode from your owner passcode");
+  try { const r = await api("admin/passes", { method: "PUT", pass: PASS, body }); showPass(r); $("#pcKitchen").value = ""; $("#pcCashier").value = ""; toast("Passcodes saved"); } catch (e) { toast("Could not save"); }
+};
 /* check for new orders every 3 s while the page is on screen, every 10 s in a background tab */
 let lastOk = 0, inflight = false;
 function loop() { clearTimeout(timer); loadOrders().finally(() => { timer = setTimeout(loop, document.hidden ? 10000 : 3000); }); }
 
 /* tabs */
-const TABS = ["orders", "sales", "customers", "expenses", "stock", "menu", "staff", "settings"];
+const TABS = [...document.querySelectorAll("#tabs [data-tab]")].map((b) => b.dataset.tab);
 /* how long each order has been waiting; orange near the target time, red when late */
 function waitTag(o) {
   const target = (SET && SET.wait) || 15;
@@ -52,7 +72,7 @@ function waitTag(o) {
   return "";
 }
 function showTab(t) {
-  if (!TABS.includes(t)) t = "orders";
+  if (!TABS.includes(t)) t = TABS[0] || "orders";
   document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
   document.querySelectorAll("[data-view]").forEach((v) => (v.hidden = v.dataset.view !== t));
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
@@ -89,7 +109,7 @@ async function loadOrders() {
     lastOk = Date.now(); $("#sync").textContent = "Live · checked just now"; $("#banner").innerHTML = "";
     render(prev);
   } catch (e) {
-    if (e.status === 401) { ss.set(""); location.reload(); return; }
+    if (e.status === 401 || e.status === 403) { ss.set(""); location.reload(); return; }
     console.error(e);
     $("#banner").innerHTML = `<div class="err-banner">${e.status ? "Can't reach the server. Orders may be out of date. Retrying…" : "Something went wrong showing the orders: " + esc(e.message || e) + ". Please send this to whoever set up the site."}</div>`;
   } finally { inflight = false; }
@@ -107,12 +127,17 @@ $("#accepting").onchange = async (e) => { try { SET = await api("admin/settings"
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h " + (m % 60) + " min ago"; };
 function render(prev) {
   const live = ORD.filter((o) => o.status !== "cancelled"), sales = live.reduce((s, o) => s + (o.total || 0), 0), paidSum = live.filter((o) => o.paid).reduce((s, o) => s + o.total, 0);
-  $("#stats").innerHTML = [["Orders", live.length], ["Sales", peso(sales)], ["Collected", peso(paidSum)], ["Still to serve", ORD.filter((o) => ["new", "prep", "ready"].includes(o.status)).length], ["Payments to check", live.filter((o) => !o.paid && o.payRef).length], ["Unpaid", live.filter((o) => !o.paid).length]].map(([l, v]) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`).join("");
+  const open = ORD.filter((o) => ["new", "prep", "ready"].includes(o.status)), cntOf = (st) => ORD.filter((o) => o.status === st).length;
+  const STATS = ROLE === "kitchen" ? [["New", cntOf("new")], ["Preparing", cntOf("prep")], ["Ready", cntOf("ready")], ["Served today", cntOf("done")]]
+    : ROLE === "cashier" ? [["Orders", live.length], ["Sales", peso(sales)], ["Collected", peso(paidSum)], ["Not paid", live.filter((o) => !o.paid).length], ["Payments to check", live.filter((o) => !o.paid && o.payRef).length], ["Still to serve", open.length]]
+    : [["Orders", live.length], ["Sales", peso(sales)], ["Collected", peso(paidSum)], ["Still to serve", open.length], ["Payments to check", live.filter((o) => !o.paid && o.payRef).length], ["Unpaid", live.filter((o) => !o.paid).length]];
+  $("#stats").innerHTML = STATS.map(([l, v]) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`).join("");
   /* square tickets, oldest first, like the screens behind a fast-food counter */
   const act = ORD.filter((o) => ["new", "prep", "ready"].includes(o.status)).sort((a, b) => a.at - b.at);
-  const cnt = { all: act.length, new: 0, prep: 0, ready: 0 }; act.forEach((o) => cnt[o.status]++);
-  $("#kfil").innerHTML = [["all", "All open"], ["new", "New"], ["prep", "Preparing"], ["ready", "Ready"]].map(([k, l]) => `<button class="chip" data-f="${k}" aria-pressed="${KF === k}">${l} <b>${cnt[k]}</b></button>`).join("");
-  const show = KF === "all" ? act : act.filter((o) => o.status === KF);
+  const unpaidAll = ORD.filter((o) => o.status !== "cancelled" && !o.paid).sort((a, b) => a.at - b.at);
+  const cnt = { all: act.length, new: 0, prep: 0, ready: 0, unpaid: unpaidAll.length }; act.forEach((o) => cnt[o.status]++);
+  $("#kfil").innerHTML = [["all", "All open"], ["new", "New"], ["prep", "Preparing"], ["ready", "Ready"], ...(CAN.pay ? [["unpaid", "Not paid"]] : [])].map(([k, l]) => `<button class="chip" data-f="${k}" aria-pressed="${KF === k}">${l} <b>${cnt[k]}</b></button>`).join("");
+  const show = KF === "all" ? act : KF === "unpaid" ? unpaidAll : act.filter((o) => o.status === KF);
   $("#rail").innerHTML = show.map((o) => ocard(o, prev && !prev.has(o.id))).join("") || `<p class="backend">${KF === "all" ? "No open orders. New orders show up here." : "Nothing here."}</p>`;
   const done = ORD.filter((o) => o.status === "done" || o.status === "cancelled").sort((a, b) => b.at - a.at);
   $("#doneCount").textContent = `(${done.length})`;
@@ -133,13 +158,13 @@ function ocard(o, isNew) {
   return `<div class="kt s-${o.status} ${isNew ? "fresh" : ""}" data-id="${esc(o.id)}">
     <div class="kh"><span class="kno">#${esc(o.no)}</span><span class="ktype">${type}<small>${o.mode === "dine" ? "" : esc(o.when) + " · "}${clock(o.at)}</small></span></div>
     <div class="kb" ${nx ? `data-st="${nx[0]}" data-o="${esc(o.id)}" title="Tap to mark ${nx[1].toLowerCase()}"` : ""}>
-      <div class="kmeta"><b style="color:#231511">${esc(o.name)}</b> · ${peso(o.total)} ${["new", "prep", "ready"].includes(o.status) ? waitTag(o) : ""}</div>
+      <div class="kmeta"><b style="color:#231511">${esc(o.name)}</b>${CAN.money ? " · " + peso(o.total) : ""} ${["new", "prep", "ready"].includes(o.status) ? waitTag(o) : ""}</div>
       <ul>${(o.lines || []).map((l) => `<li><b>${esc(l.qty)}× ${esc(l.n)}</b>${(l.o || []).length ? `<small>${l.o.map(esc).join(" · ")}</small>` : ""}</li>`).join("")}</ul>
       ${o.note ? `<div class="kmeta" style="color:#a3170f;font-weight:800">Note: ${esc(o.note)}</div>` : ""}
-      <div>${flags}</div>
+      ${CAN.money ? `<div>${flags}</div>` : o.status === "cancelled" ? '<div><span class="kflag r">Cancelled</span></div>' : ""}
     </div>
     ${nx ? `<button class="kgo" data-st="${nx[0]}" data-o="${esc(o.id)}">${nx[1]} <span aria-hidden="true">${nx[2]}</span></button>` : ""}
-    <div class="kf"><button class="pay ${o.paid ? "paid" : "unpaid"}" data-paid="${esc(o.id)}">${o.paid ? "Paid ✓" : "Pay"}</button><button data-rcpt="${esc(o.id)}">Receipt</button><button data-slip="${esc(o.id)}">Slip</button><button data-more="${esc(o.id)}" aria-label="More">⋯</button></div>
+    ${CAN.pay ? `<div class="kf"><button class="pay ${o.paid ? "paid" : "unpaid"}" data-paid="${esc(o.id)}">${o.paid ? "Paid ✓" : "Pay"}</button><button data-rcpt="${esc(o.id)}">Receipt</button><button data-slip="${esc(o.id)}">Slip</button><button data-more="${esc(o.id)}" aria-label="More">⋯</button></div>` : o.status === "done" ? `<div class="kf"><button data-more="${esc(o.id)}">Recall</button></div>` : ""}
   </div>`;
 }
 /* undo bar after a ticket moves on */
@@ -155,14 +180,14 @@ function moreDialog(o) {
   const M = $("#smodal"), B = $("#smbox"), tel = String(o.phone || "").replace(/[^\d+]/g, "");
   B.innerHTML = `<h2>Order #${esc(o.no)}</h2>
     <p style="margin:0 0 8px"><b>${esc(o.name)}</b>${tel ? ` · <a href="tel:${esc(tel)}">${esc(o.phone)}</a>` : ""} · ${o.mode === "dine" ? (o.table ? "Table " + esc(o.table) : "Dine-in") : "Take-out, " + esc(o.when)}</p>
-    <p class="backend" style="margin:0 0 8px">${esc(o.payL)} · ${o.paid ? "Paid" : "Not paid"} · ${peso(o.total)}</p>
+    ${CAN.money ? `<p class="backend" style="margin:0 0 8px">${esc(o.payL)} · ${o.paid ? "Paid" : "Not paid"} · ${peso(o.total)}</p>` : ""}
     ${o.payRef && !o.paid ? `<div class="refbox">Ref no. <strong>${esc(o.payRef)}</strong>. Match it in your ${esc(o.payL)} app, then tap Pay.</div>` : ""}
     ${o.discount ? `<div class="refbox">Stamp card reward −${peso(o.discount)}. Ask to see the number ${esc(o.phone)} before serving.</div>` : ""}
     ${o.sp ? `<p>${o.sp.type === "pwd" ? "PWD" : "Senior citizen"} discount −${peso(o.sp.disc)} · ID ${esc(o.sp.idNo)}${o.sp.name ? " · " + esc(o.sp.name) : ""}</p>` : ""}
     ${o.rating ? `<p>Rated ${"★".repeat(o.rating.stars)}${"☆".repeat(5 - o.rating.stars)}${o.rating.comment ? ` · “${esc(o.rating.comment)}”` : ""}</p>` : ""}
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px">
-      ${o.paid ? `<button class="btn ghost" id="mUnpaid">Mark unpaid</button>` : ""}
-      ${["new", "prep", "ready"].includes(o.status) ? `<button class="btn ghost" id="mCancel" style="color:#a3170f">Cancel order</button>` : ""}
+      ${o.paid && CAN.pay ? `<button class="btn ghost" id="mUnpaid">Mark unpaid</button>` : ""}
+      ${["new", "prep", "ready"].includes(o.status) && CAN.cancel ? `<button class="btn ghost" id="mCancel" style="color:#a3170f">Cancel order</button>` : ""}
       ${o.status === "done" ? `<button class="btn ghost" id="mBack">Move back to Ready</button>` : ""}
       <button class="btn" id="mClose">Close</button></div>`;
   M.hidden = false;

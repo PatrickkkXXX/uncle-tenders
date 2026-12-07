@@ -34,7 +34,7 @@ function tick() {
 function renderClock() {
   const g = $("#clockGrid"), inNow = D.staff.filter((s) => D.open[s.id]).length;
   $("#clockSub").textContent = D.staff.length ? `${inNow} of ${D.staff.length} on shift now. Tap your name, then type your PIN.` : "";
-  if (!D.staff.length) { g.innerHTML = `<p class="backend">No employees yet. The manager adds them below in <b>Manager</b>.</p>`; return; }
+  if (!D.staff.length) { g.innerHTML = `<p class="backend">No employees yet. ${$("#mgrBody") ? "The manager adds them below in <b>Manager</b>." : "The owner adds them on the owner page, under <b>Staff</b>."}</p>`; return; }
   g.innerHTML = D.staff.map((s) => { const o = D.open[s.id], long = o && Date.now() - o.in > 16 * 3600e3;
     return `<button class="ctile ${o ? "in" : ""} ${long ? "warn" : ""}" data-clock="${esc(s.id)}"><span class="av">${esc(initials(s.name))}</span><b>${esc(s.name)}</b>${s.role ? `<small>${esc(s.role)}</small>` : ""}
       <span class="cst">${o ? `<i></i>On shift since ${clock(o.in)}<br><span data-since="${o.in}">${dur(Date.now() - o.in)}</span>${long ? "<br>Forgot to time out?" : ""}` : "Off"}</span>
