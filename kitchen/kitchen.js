@@ -32,7 +32,7 @@ $("#lock").onclick = () => { ss.set(""); PASS = ""; clearTimeout(timer); locatio
 
 async function start() {
   $("#gate").hidden = true; $("#lock").hidden = false; $("#tabs").hidden = false; showTab(location.hash.replace("#", "") || "orders");
-  window.KITCHEN = { role: ROLE, pass: PASS, toast, showTab, sets: () => SET, call: (path, o = {}) => api(path, { ...o, pass: PASS }) }; document.dispatchEvent(new Event("kitchen-ready"));
+  window.KITCHEN = { role: ROLE, pass: PASS, toast, takePayment: (o, r) => takePayment(o, r), refresh: () => loadOrders(), addOrder: (o) => { if (!ORD.some((x) => x.id === o.id)) { ORD = [o, ...ORD]; if (seen) seen.add(o.id); render(seen); } }, showTab, sets: () => SET, call: (path, o = {}) => api(path, { ...o, pass: PASS }) }; document.dispatchEvent(new Event("kitchen-ready"));
   $("#day").value = DAY; $("#day").max = dayKey(Date.now());
   if (ROLE === "owner") { $("#roleLinks").hidden = false; loadPasses(); }
   await loadState(); loop();
@@ -167,6 +167,17 @@ function ocard(o, isNew) {
     ${CAN.pay ? `<div class="kf"><button class="pay ${o.paid ? "paid" : "unpaid"}" data-paid="${esc(o.id)}">${o.paid ? "Paid ✓" : "Pay"}</button><button data-rcpt="${esc(o.id)}">Receipt</button><button data-slip="${esc(o.id)}">Slip</button><button data-more="${esc(o.id)}" aria-label="More">⋯</button></div>` : o.status === "done" ? `<div class="kf"><button data-more="${esc(o.id)}">Recall</button></div>` : ""}
   </div>`;
 }
+/* take payment for an order: payment window, mark paid, print the receipt, open the drawer.
+   "r" can be passed in when the payment window was already shown (counter orders). */
+async function takePayment(o, r) {
+  r = r || (window.PRINT ? await window.PRINT.pay(o) : { paidVia: "cash" });
+  if (!r) return null;
+  const upd = await api(`admin/orders/${encodeURIComponent(o.id)}`, { method: "PATCH", pass: PASS, body: { paid: true, paidVia: r.paidVia, cashIn: r.cashIn, change: r.change, payNote: r.payNote, sp: r.sp } });
+  ORD = ORD.some((x) => x.id === upd.id) ? ORD.map((x) => (x.id === upd.id ? upd : x)) : [upd, ...ORD]; render(seen);
+  toast((upd.sp ? `${upd.sp.type === "pwd" ? "PWD" : "Senior"} discount ${peso(upd.sp.disc)}. ` : "") + (r.paidVia === "cash" && upd.change > 0 ? `#${upd.no} paid. Change: ${peso(upd.change)}` : `#${upd.no} paid`));
+  if (r.print) window.PRINT.receipt(upd, { kick: r.kick }); else if (r.kick) window.PRINT.kick();
+  return upd;
+}
 /* undo bar after a ticket moves on */
 let undoT = 0;
 function offerUndo(id, from, label) {
@@ -207,16 +218,7 @@ const onTicket = async (e) => {
     else if (b.dataset.paid) {
       id = b.dataset.paid; const o = ORD.find((x) => x.id === id);
       if (o.paid) { b.disabled = false; return moreDialog(o); }
-      else {
-        const r = window.PRINT ? await window.PRINT.pay(o) : { paidVia: "cash" };
-        if (!r) { b.disabled = false; return; }
-        body = { paid: true, paidVia: r.paidVia, cashIn: r.cashIn, change: r.change, payNote: r.payNote, sp: r.sp };
-        const upd = await api(`admin/orders/${encodeURIComponent(id)}`, { method: "PATCH", pass: PASS, body });
-        ORD = ORD.map((x) => (x.id === id ? upd : x)); render(seen);
-        toast((upd.sp ? `${upd.sp.type === "pwd" ? "PWD" : "Senior"} discount ${peso(upd.sp.disc)}. ` : "") + (r.paidVia === "cash" && r.change > 0 ? `Paid. Change: ${peso(r.change)}` : "Marked paid"));
-        if (r.print) window.PRINT.receipt(upd, { kick: r.kick }); else if (r.kick) window.PRINT.kick();
-        return;
-      }
+      else { await takePayment(o); b.disabled = false; return; }
     }
     else if (b.dataset.rcpt) { const o = ORD.find((x) => x.id === b.dataset.rcpt); b.disabled = false; if (o && window.PRINT) window.PRINT.receipt(o); return; }
     else if (b.dataset.slip) { const o = ORD.find((x) => x.id === b.dataset.slip); b.disabled = false; if (o && window.PRINT) window.PRINT.slip(o); return; }

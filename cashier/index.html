@@ -23,12 +23,36 @@
   </form>
 </div>
 <nav class="tabs" id="tabs" hidden role="tablist">
+  <button role="tab" data-tab="pos" aria-selected="false">Counter order</button>
   <button role="tab" data-tab="orders" aria-selected="true">Orders <span class="badge" id="reqBadge" hidden></span></button>
   <button role="tab" data-tab="stock" aria-selected="false">Stock <span class="badge" id="lowBadge" hidden></span></button>
   <button role="tab" data-tab="soldout" aria-selected="false">Sold out</button>
   <button role="tab" data-tab="staff" aria-selected="false">Time clock</button>
   <button role="tab" data-tab="printer" aria-selected="false">Printer</button>
 </nav>
+<!-- COUNTER ORDER (walk-in customers) -->
+<div class="ownwrap pos" id="posView" data-view="pos" hidden>
+  <section class="pmenu">
+    <input id="posQ" class="psearch" type="search" placeholder="Search the menu (name or code, e.g. B2)" autocomplete="off">
+    <div class="chips pcats" id="posCats"></div>
+    <div class="pgrid" id="posItems"></div>
+  </section>
+  <aside class="pcart">
+    <div class="phead"><h2>Order</h2><span class="backend" id="posCount"></span><span class="sp"></span><button class="btn sm ghost" id="posClear" disabled>Clear</button></div>
+    <div class="seg" id="posMode"><button data-pm="dine" aria-pressed="true">Dine-in</button><button data-pm="takeout" aria-pressed="false">Take-out</button></div>
+    <div class="plines" id="posCart"></div>
+    <div class="pform">
+      <div class="f"><label for="posName">Customer name <small class="backend">optional</small></label><input id="posName" type="text" maxlength="40" placeholder="Walk-in"></div>
+      <div class="f" id="posTableF"><label for="posTable">Table <small class="backend">optional</small></label><input id="posTable" type="text" maxlength="6" inputmode="numeric" placeholder="—"></div>
+      <div class="f"><label for="posPhone">Mobile <small class="backend">optional, for reward stamps</small></label><input id="posPhone" type="tel" maxlength="13" inputmode="tel" placeholder="09XX XXX XXXX"></div>
+      <div class="f"><label for="posNote">Note for the kitchen <small class="backend">optional</small></label><input id="posNote" type="text" maxlength="160"></div>
+    </div>
+    <div class="ptotal"><span>Total</span><b id="posTotal">₱0</b></div>
+    <button class="btn pcharge" id="posCharge" disabled>Charge</button>
+    <button class="btn ghost plater" id="posLater" disabled>Send to kitchen, pay later</button>
+    <p class="pdone" id="posDone" hidden></p>
+  </aside>
+</div>
 <!-- ORDERS -->
 <div class="ownwrap" id="dash" data-view="orders" hidden>
   <div id="banner"></div><div class="reqbar" id="reqbar"></div><div id="lowAlert"></div>
@@ -82,5 +106,6 @@
 <script src="/kitchen/stock.js?v=20261207"></script>
 <script src="/kitchen/print.js?v=20261207"></script>
 <script src="/kitchen/staff.js?v=20261207"></script>
+<script src="/kitchen/pos.js?v=20261207"></script>
 </body>
 </html>

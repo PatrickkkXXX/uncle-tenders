@@ -89,7 +89,7 @@ function renderMgr() {
         try { await K.call("admin/staff/check", { method: "POST", headers: { "x-mgr-pin": p } }); MGR = p; clearTimeout(idleT); idleT = setTimeout(lock, 10 * 60000); renderMgr(); }
         catch (e) { go.disabled = false; $("#mgrErr").textContent = e.status === 401 ? "Wrong manager PIN. Tap Show to check what you typed." : e.status === 403 ? "The manager section only opens on the owner page." : "Couldn't reach the server. Check the internet and try again."; }
       };
-      go.onclick = f; $("#mgrPin").onkeydown = (e) => e.key === "Enter" && f();
+      go.onclick = f; $("#mgrPin").onkeydown = (e) => { if (e.key === "Enter") f(); };
       $("#mgrEye").onclick = () => { const i = $("#mgrPin"), show = i.type === "password"; i.type = show ? "text" : "password"; $("#mgrEye").textContent = show ? "Hide" : "Show"; };
       $("#mgrForgot").onclick = async (ev) => {
         const b = ev.target; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again to clear the old PIN and set a new one"; return; }

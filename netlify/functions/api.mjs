@@ -196,9 +196,9 @@ async function nextNumber(day) {
   return 900 + Math.floor(Math.random() * 99);
 }
 
-async function createOrder(req) {
+async function createOrder(req, counter = false) {
   const settings = await getSettings();
-  if (!settings.accepting) return bad("closed", 409);
+  if (!settings.accepting && !counter) return bad("closed", 409); /* the cashier can still take counter orders when online ordering is paused */
   const b = await req.json().catch(() => null);
   if (!b) return bad("bad_request");
   const menu = await getMenu(req);
@@ -208,8 +208,8 @@ async function createOrder(req) {
 
   const mode = b.mode === "takeout" ? "takeout" : "dine";
   const table = str(b.table, 6).replace(/[^\w-]/g, "");
-  const name = str(b.name, 40);
-  if (mode === "dine" && settings.tables && !table) return bad("table"); /* only when table numbers are switched on */
+  const name = str(b.name, 40) || (counter ? "Walk-in" : "");
+  if (mode === "dine" && settings.tables && !table && !counter) return bad("table"); /* only when table numbers are switched on */
   if (!name) return bad("name");
   const phone = str(b.phone, 20);
   if (phone && !/^(\+?63|0)9\d{9}$/.test(phone.replace(/[\s-]/g, ""))) return bad("phone");
@@ -275,7 +275,8 @@ async function createOrder(req) {
   const order = {
     id, no: String(n).padStart(3, "0"), at: Date.now(), status: "new", paid: false, payRef: "",
     mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table: mode === "dine" ? table : "",
-    when: mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : `Pick up ${time}`, name, phone, pay, payL: PAYS[pay], note, lines, subtotal, discount, total,
+    when: mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : counter ? "Counter" : `Pick up ${time}`, name, phone, pay, payL: PAYS[pay], note, lines, subtotal, discount, total,
+    ...(counter ? { src: "counter" } : {}),
   };
   await orders().setJSON(`${day}/${uuid}`, order);
   return json(order, 201);
@@ -554,6 +555,7 @@ export default async (req) => {
       if (role !== "owner") {
         const p1 = parts[1], allowed =
           (p1 === "orders" && (method === "GET" || method === "PATCH")) ||
+          (role === "cashier" && p1 === "orders" && !parts[2] && method === "POST") ||
           (p1 === "requests" && method === "PATCH") ||
           (p1 === "clock" && method === "POST") || (p1 === "staff" && !parts[2] && method === "GET") ||
           (role === "cashier" && ((p1 === "stock" && !parts[2] && method === "GET") || (p1 === "stock" && parts[2] === "adjust" && method === "POST") || (p1 === "settings" && method === "PUT")));
@@ -576,6 +578,7 @@ export default async (req) => {
         return json({ kitchen: !!r2.data.kitchen, cashier: !!r2.data.cashier });
       }
 
+      if (parts[1] === "orders" && !parts[2] && method === "POST") return await createOrder(req, true); /* order taken at the counter */
       if (parts[1] === "orders" && !parts[2] && method === "GET") {
         const q = url.searchParams.get("day") || "";
         const day = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : manilaDay();

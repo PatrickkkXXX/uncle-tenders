@@ -208,7 +208,7 @@ function payDialog(o) {
     const due = () => { const c = spCalc(); return Math.round((o.total - (c ? c.disc : 0)) * 100) / 100; };
     const draw = () => {
       const c = spCalc(), D = due(), opt = (n, sel) => Array.from({ length: n }, (_, i) => `<option ${i + 1 === sel ? "selected" : ""}>${i + 1}</option>`).join("");
-      BOX.innerHTML = `<h2>Take payment · #${esc(o.no)}</h2>
+      BOX.innerHTML = `<h2>Take payment · ${o.no && o.no !== "new" ? "#" + esc(o.no) : "Counter order"}</h2>
       <div style="font-family:'Archivo Black',sans-serif;font-size:40px;line-height:1.1;margin:4px 0 12px">${c ? `<s style="font-size:22px;color:#8a7a74;margin-right:8px">${peso(o.total)}</s>` : ""}${peso(D)}</div>
       ${o.sp ? "" : `<div class="seg" role="group" aria-label="Discount" style="margin-bottom:10px">${[["", "No discount"], ["senior", "Senior citizen"], ["pwd", "PWD"]].map(([k, l]) => `<button data-sp="${k}" aria-pressed="${SP.type === k}">${l}</button>`).join("")}</div>`}
       ${c ? `<div class="refbox" style="margin-bottom:12px">
