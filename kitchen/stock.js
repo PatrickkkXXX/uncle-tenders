@@ -4,7 +4,16 @@ const { esc, api, clock } = UT;
 const $ = (s) => document.querySelector(s);
 let PASS = "", toast = () => {}, INV = null, LOG = [], GROUP = "All", timer = null;
 const ORDER = ["Chicken", "Sauces", "Dips", "Sides", "Drinks", "Packaging"];
-const INPUT_UNITS = { g: [["g", 1], ["kg", 1000]], ml: [["ml", 1], ["L", 1000]], oz: [["oz", 1]], pcs: [["pcs", 1]] };
+/* every item can be entered in any unit; it's converted to the unit the item is tracked in.
+   Weight and liquid are converted as if 1 ml weighs 1 g (close enough for sauces and oil). */
+const GE = { g: 1, kg: 1000, oz: 28.3495, lb: 453.592, ml: 1, L: 1000, gal: 3785.41 };
+const LBL = { g: "g (grams)", kg: "kg (kilos)", oz: "oz (ounces)", lb: "lb (pounds)", ml: "ml", L: "L (liters)", gal: "gallon", pcs: "pcs (pieces)", dozen: "dozen (12 pcs)" };
+const VOL = { ml: 1, L: 1, gal: 1 };
+const unitList = (base) => base === "pcs" ? [["pcs", 1], ["dozen", 12]] : Object.keys(GE).map((u) => [u, GE[u] / (GE[base] || 1)]);
+const INPUT_UNITS = { g: unitList("g"), ml: unitList("ml"), oz: unitList("oz"), pcs: unitList("pcs") };
+const unitOpts = (base) => (INPUT_UNITS[base] || INPUT_UNITS.pcs).map(([u]) => `<option value="${u}">${LBL[u] || u}</option>`).join("");
+const mixNote = (base, u) => (base !== "pcs" && !!VOL[base] !== !!VOL[u] ? " (1 liter is counted as 1 kilo)" : "");
+const lastUnit = { get: (id) => { try { return localStorage.getItem("ut-unit-" + id) || ""; } catch (e) { return ""; } }, set: (id, u) => { try { localStorage.setItem("ut-unit-" + id, u); } catch (e) {} } };
 const UNIT_NAMES = { g: "grams (g)", oz: "ounces (oz)", ml: "millilitres (ml)", pcs: "pieces (pcs)" };
 
 function fq(q, unit) {
@@ -84,18 +93,18 @@ function adjustDialog(id, mode) {
   const draw = () => {
     BOX.innerHTML = `<h2>${esc(it.name)}</h2><p class="backend" style="margin:-6px 0 12px">Now: <strong>${fq(it.qty, it.unit)}</strong></p>
     <div class="seg" role="group">${[["add", "Restock (add)"], ["set", "Count (set exact)"], ["remove", "Waste (remove)"]].map(([k, t]) => `<button data-m="${k}" aria-pressed="${k === mode}">${t}</button>`).join("")}</div>
-    <div class="f"><label for="adjAmt">${mode === "add" ? "How much did you add?" : mode === "set" ? "How much do you have right now?" : "How much was thrown away or used?"}</label><div class="inrow"><input id="adjAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><select id="adjUnit">${units.map(([u]) => `<option>${u}</option>`).join("")}</select></div><span class="err" id="adjErr">Enter a number</span></div>
+    <div class="f"><label for="adjAmt">${mode === "add" ? "How much did you add?" : mode === "set" ? "How much do you have right now?" : "How much was thrown away or used?"}</label><div class="inrow"><input id="adjAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><select id="adjUnit" aria-label="Unit">${unitOpts(it.unit)}</select></div><span class="err" id="adjErr">Enter a number</span></div>
     ${mode === "add" ? `<div class="f"><label for="adjCost">Cost (₱) <small class="backend">optional, saved as an expense</small></label><input id="adjCost" type="text" inputmode="decimal" placeholder="0"></div>` : ""}
     <div class="f"><label for="adjNote">Note <small class="backend">optional</small></label><input id="adjNote" type="text" maxlength="60" placeholder="${mode === "add" ? "Supplier, delivery" : mode === "remove" ? "Spoiled, spilled" : "Morning count"}"></div>
     <p class="backend" id="adjPrev"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" data-cancel>Cancel</button><button class="btn" id="adjSave">Save</button></div>`;
-    if (it.unit === "g" && mode !== "remove") $("#adjUnit").value = "kg";
+    const lu = lastUnit.get(it.id); $("#adjUnit").value = lu && units.some((u) => u[0] === lu) ? lu : it.unit === "g" && mode !== "remove" ? "kg" : it.unit;
     BOX.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { mode = b.dataset.m; draw(); }));
-    const prev = () => { const v = parseFloat(($("#adjAmt").value || "").replace(",", ".")); const f = (units.find((u) => u[0] === $("#adjUnit").value) || [0, 1])[1]; if (!Number.isFinite(v)) { $("#adjPrev").textContent = ""; return null; } const amt = v * f, after = mode === "add" ? it.qty + amt : mode === "remove" ? it.qty - amt : amt; $("#adjPrev").textContent = `After saving: ${fq(after, it.unit)}`; return amt; };
+    const prev = () => { const v = parseFloat(($("#adjAmt").value || "").replace(",", ".")); const f = (units.find((u) => u[0] === $("#adjUnit").value) || [0, 1])[1]; if (!Number.isFinite(v)) { $("#adjPrev").textContent = ""; return null; } const amt = v * f, after = mode === "add" ? it.qty + amt : mode === "remove" ? it.qty - amt : amt, u = $("#adjUnit").value; $("#adjPrev").textContent = `${u !== it.unit ? `${v} ${u} = ${fq(amt, it.unit)}${mixNote(it.unit, u)}. ` : ""}After saving: ${fq(after, it.unit)}`; return amt; };
     $("#adjAmt").oninput = prev; $("#adjUnit").onchange = prev;
     $("#adjSave").onclick = async () => {
       const amt = prev(); $("#adjAmt").closest(".f").classList.toggle("bad", amt == null || amt < 0); if (amt == null || amt < 0) return;
-      $("#adjSave").disabled = true;
+      $("#adjSave").disabled = true; lastUnit.set(it.id, $("#adjUnit").value);
       try { const r = await api("admin/stock/adjust", { method: "POST", pass: PASS, body: { id, mode, amount: amt, note: $("#adjNote").value, cost: $("#adjCost") ? parseFloat(($("#adjCost").value || "").replace(/[,₱\s]/g, "")) || 0 : 0 } }); INV = r.inv; closeM(); toast("Stock saved"); load(); }
       catch (e) { $("#adjSave").disabled = false; toast("Could not save. Try again"); }
     };
@@ -118,7 +127,7 @@ function editDialog(id) {
   <div class="f"><label for="eLow">Warn me when it drops to</label><div class="inrow"><input id="eLow" type="text" inputmode="decimal" value="${lowV || ""}"><select id="eLowU"></select></div></div>
   <div class="f"><label for="eFull">Full stock level <small class="backend">for the bar</small></label><div class="inrow"><input id="eFull" type="text" inputmode="decimal" value="${fullV || ""}"><select id="eFullU"></select></div></div>
   <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${it ? '<button class="btn ghost" id="eDel" style="color:var(--red)">Delete item</button>' : "<span></span>"}<div style="display:flex;gap:8px"><button class="btn ghost" data-cancel>Cancel</button><button class="btn" id="eSave">Save</button></div></div>`;
-  const fillU = () => { const u = $("#eUnit").value, opts = (INPUT_UNITS[u] || [["pcs", 1]]).map(([x]) => `<option>${x}</option>`).join(""); ["#eQtyU", "#eLowU", "#eFullU"].forEach((s) => { const el = $(s); if (el) el.innerHTML = opts; }); };
+  const fillU = () => { const u = $("#eUnit").value, opts = unitOpts(u); ["#eQtyU", "#eLowU", "#eFullU"].forEach((s) => { const el = $(s); if (el) { el.innerHTML = opts; el.value = u; } }); };
   fillU(); $("#eUnit").onchange = fillU;
   if (it) { $("#eLowU").value = lowU; $("#eFullU").value = fullU; }
   $("#eGroup").onchange = (e) => { $("#eGroupNew").hidden = e.target.value !== "__new"; };
