@@ -752,6 +752,11 @@ export default async (req) => {
           await casJSON(st, "staff", (doc) => { doc.mgr = pinHash("manager", pin); }, { list: [], mgr: "" });
           return json({ ok: true });
         }
+        /* forgot the manager PIN: the owner passcode can clear it (kitchen/cashier passcodes can't reach this) */
+        if (parts[1] === "staff" && parts[2] === "mgr-reset" && method === "POST") {
+          await casJSON(st, "staff", (doc) => { doc.mgr = ""; }, { list: [], mgr: "" });
+          return json({ ok: true });
+        }
         if (parts[1] === "staff" && parts[2] === "check" && method === "POST") { if (await mgrOk()) return json({ ok: true }); await slow(); return bad("pin", 401); }
         /* everything below is for the manager only */
         if (!(await mgrOk())) { await slow(); return bad("mgr", 401); }

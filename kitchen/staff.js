@@ -79,11 +79,25 @@ function renderMgr() {
   const box = $("#mgrBody"); if (!box) return;
   if (!MGR) {
     box.innerHTML = D.mgrSet
-      ? `<p class="backend" style="margin-top:0">Employees, pay rates, timesheets and fixes need the manager PIN.</p><div class="mrow2"><input id="mgrPin" type="password" inputmode="numeric" maxlength="8" placeholder="Manager PIN" autocomplete="off"><button class="btn" id="mgrGo">Unlock</button></div><p class="perr" id="mgrErr"></p>`
-      : `<p class="backend" style="margin-top:0">First, set a manager PIN (4 to 8 digits). Only the manager can add employees, set pay and fix shifts.</p><div class="mrow2"><input id="mgrNew" type="password" inputmode="numeric" maxlength="8" placeholder="New manager PIN" autocomplete="off"><input id="mgrNew2" type="password" inputmode="numeric" maxlength="8" placeholder="Type it again" autocomplete="off"><button class="btn" id="mgrSet">Set PIN</button></div><p class="perr" id="mgrErr"></p>`;
+      ? `<p class="backend" style="margin-top:0">Employees, pay rates, timesheets and fixes need the manager PIN.</p><div class="mrow2"><input id="mgrPin" type="password" inputmode="numeric" maxlength="8" placeholder="Manager PIN" autocomplete="off"><button class="btn ghost" id="mgrEye" type="button">Show</button><button class="btn" id="mgrGo">Unlock</button></div><p class="perr" id="mgrErr"></p><p class="backend" style="margin:4px 0 0">Forgot it? <button class="linkb" id="mgrForgot">Reset the manager PIN</button></p>`
+      : `<p class="backend" style="margin-top:0">First, set a manager PIN (4 to 8 numbers). Only the manager can add employees, set pay and fix shifts. Write it down somewhere safe.</p><div class="mrow2"><input id="mgrNew" type="text" inputmode="numeric" maxlength="8" placeholder="New manager PIN" autocomplete="off"><input id="mgrNew2" type="text" inputmode="numeric" maxlength="8" placeholder="Type it again" autocomplete="off"><button class="btn" id="mgrSet">Set PIN</button></div><p class="perr" id="mgrErr"></p>`;
     const go = $("#mgrGo"), set = $("#mgrSet");
-    if (go) { const f = async () => { const p = $("#mgrPin").value.trim(); try { await K.call("admin/staff/check", { method: "POST", headers: { "x-mgr-pin": p } }); MGR = p; clearTimeout(idleT); idleT = setTimeout(lock, 10 * 60000); renderMgr(); } catch (e) { $("#mgrErr").textContent = "Wrong manager PIN."; } }; go.onclick = f; $("#mgrPin").onkeydown = (e) => e.key === "Enter" && f(); }
-    if (set) set.onclick = async () => { const a = $("#mgrNew").value.trim(), b = $("#mgrNew2").value.trim(); if (!/^\d{4,8}$/.test(a)) return ($("#mgrErr").textContent = "Use 4 to 8 numbers."); if (a !== b) return ($("#mgrErr").textContent = "The two PINs don't match."); try { await K.call("admin/staff/mgr", { method: "POST", body: { pin: a } }); D.mgrSet = true; MGR = a; K.toast("Manager PIN set. Don't forget it!"); renderMgr(); } catch (e) { $("#mgrErr").textContent = "Could not save."; } };
+    if (go) {
+      const f = async () => {
+        const p = $("#mgrPin").value.replace(/\D/g, ""); if (p.length < 4) return ($("#mgrErr").textContent = "Type the 4 to 8 digit manager PIN.");
+        go.disabled = true; $("#mgrErr").textContent = "Checking…";
+        try { await K.call("admin/staff/check", { method: "POST", headers: { "x-mgr-pin": p } }); MGR = p; clearTimeout(idleT); idleT = setTimeout(lock, 10 * 60000); renderMgr(); }
+        catch (e) { go.disabled = false; $("#mgrErr").textContent = e.status === 401 ? "Wrong manager PIN. Tap Show to check what you typed." : e.status === 403 ? "The manager section only opens on the owner page." : "Couldn't reach the server. Check the internet and try again."; }
+      };
+      go.onclick = f; $("#mgrPin").onkeydown = (e) => e.key === "Enter" && f();
+      $("#mgrEye").onclick = () => { const i = $("#mgrPin"), show = i.type === "password"; i.type = show ? "text" : "password"; $("#mgrEye").textContent = show ? "Hide" : "Show"; };
+      $("#mgrForgot").onclick = async (ev) => {
+        const b = ev.target; if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again to clear the old PIN and set a new one"; return; }
+        try { await K.call("admin/staff/mgr-reset", { method: "POST" }); D.mgrSet = false; K.toast("Manager PIN cleared. Set a new one."); renderMgr(); }
+        catch (e) { $("#mgrErr").textContent = e.status === 403 ? "Only the owner passcode can reset it. Log in on the owner page." : "Couldn't reset. Try again."; }
+      };
+    }
+    if (set) set.onclick = async () => { const a = $("#mgrNew").value.replace(/\D/g, ""), b = $("#mgrNew2").value.replace(/\D/g, ""); if (!/^\d{4,8}$/.test(a)) return ($("#mgrErr").textContent = "Use 4 to 8 numbers."); if (a !== b) return ($("#mgrErr").textContent = "The two PINs don't match."); try { await K.call("admin/staff/mgr", { method: "POST", body: { pin: a } }); D.mgrSet = true; MGR = a; K.toast("Manager PIN set. Don't forget it!"); renderMgr(); } catch (e) { $("#mgrErr").textContent = "Could not save."; } };
     return;
   }
   box.innerHTML = `<div class="mtop"><span class="chipst ok">Unlocked</span><button class="btn sm ghost" id="mgrLock">Lock</button><button class="btn sm ghost" id="mgrChange">Change manager PIN</button></div>
