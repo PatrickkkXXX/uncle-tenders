@@ -25,6 +25,7 @@
 <nav class="tabs" id="tabs" hidden role="tablist">
   <button role="tab" data-tab="pos" aria-selected="false">Counter order</button>
   <button role="tab" data-tab="orders" aria-selected="true">Orders <span class="badge" id="reqBadge" hidden></span></button>
+  <button role="tab" data-tab="cash" aria-selected="false">Cash drawer</button>
   <button role="tab" data-tab="stock" aria-selected="false">Stock <span class="badge" id="lowBadge" hidden></span></button>
   <button role="tab" data-tab="soldout" aria-selected="false">Sold out</button>
   <button role="tab" data-tab="staff" aria-selected="false">Time clock</button>
@@ -53,6 +54,8 @@
     <p class="pdone" id="posDone" hidden></p>
   </aside>
 </div>
+<!-- CASH DRAWER -->
+<div class="ownwrap" id="cashView" data-view="cash" hidden><div id="cashBody"><p class="backend">Loading…</p></div></div>
 <!-- ORDERS -->
 <div class="ownwrap" id="dash" data-view="orders" hidden>
   <div id="banner"></div><div class="reqbar" id="reqbar"></div><div id="lowAlert"></div>
@@ -107,5 +110,6 @@
 <script src="/kitchen/print.js?v=20261207"></script>
 <script src="/kitchen/staff.js?v=20261207"></script>
 <script src="/kitchen/pos.js?v=20261207"></script>
+<script src="/kitchen/cash.js?v=20261207"></script>
 </body>
 </html>

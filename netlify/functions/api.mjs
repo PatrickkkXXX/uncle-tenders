@@ -12,6 +12,7 @@ const PAYS = { counter: "Pay at counter", gcash: "GCash", maya: "Maya" };
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (error, status = 400) => json({ error }, status);
+const forbidden = () => bad("forbidden", 403);
 const manilaDay = (t = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date(t));
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const orders = () => getStore({ name: "orders", consistency: "strong" });
@@ -556,6 +557,7 @@ export default async (req) => {
         const p1 = parts[1], allowed =
           (p1 === "orders" && (method === "GET" || method === "PATCH")) ||
           (role === "cashier" && p1 === "orders" && !parts[2] && method === "POST") ||
+          (role === "cashier" && p1 === "cash") ||
           (p1 === "requests" && method === "PATCH") ||
           (p1 === "clock" && method === "POST") || (p1 === "staff" && !parts[2] && method === "GET") ||
           (role === "cashier" && ((p1 === "stock" && !parts[2] && method === "GET") || (p1 === "stock" && parts[2] === "adjust" && method === "POST") || (p1 === "settings" && method === "PUT")));
@@ -649,6 +651,58 @@ export default async (req) => {
         const day = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("day") || "") ? url.searchParams.get("day") : manilaDay();
         await casJSON(shop(), `requests/${day}`, (d) => { const r = d.list.find((x) => x.id === parts[2]); if (!r) return false; r.done = true; }, { list: [] });
         return json({ ok: true });
+      }
+
+      /* ---------- cash drawer: opening cash, borrowed cash, closing count ---------- */
+      if (parts[1] === "cash") {
+        const today = manilaDay(), qd = url.searchParams.get("day") || today;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(qd) || qd > today) return bad("day");
+        if (role !== "owner" && method !== "GET" && qd !== today) return forbidden(); /* the cashier works on today only */
+        const key = `cash/${qd}`, INIT = { opening: null, closing: null, borrowed: [], log: [] };
+        const money = (v) => { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) && n >= 0 && n <= 1e7 ? n : null; };
+        const who = (b) => str(b.name, 40) || (role === "owner" ? "Owner" : "Cashier");
+        const view = async (doc) => {
+          const list = await listDay(qd), cashSales = Math.round(((summarize(list).via || {}).cash || 0) * 100) / 100;
+          const out = doc.borrowed.filter((x) => !x.returned).reduce((a, x) => a + x.amt, 0);
+          const expected = Math.round(((doc.opening ? doc.opening.amt : 0) + cashSales - out) * 100) / 100;
+          return { day: qd, today, role, ...doc, cashSales, borrowedOut: out, borrowedTotal: doc.borrowed.reduce((a, x) => a + x.amt, 0), expected, diff: doc.closing ? Math.round((doc.closing.amt - expected) * 100) / 100 : null };
+        };
+        if (!parts[2] && method === "GET") return json(await view((await shop().get(key, { type: "json" })) || INIT));
+        const b = method === "DELETE" ? {} : (await req.json().catch(() => null)) || {};
+        let err = "";
+        const r = await casJSON(shop(), key, async (d) => {
+          const now = Date.now(), name = who(b);
+          if ((parts[2] === "open" || parts[2] === "close") && method === "POST") {
+            const amt = money(b.amt); if (amt === null) { err = "amount"; return false; }
+            const k = parts[2] === "open" ? "opening" : "closing";
+            if (d.closing && role !== "owner") { err = "closed"; return false; } /* after closing, only the owner can change the numbers */
+            const prev = d[k];
+            d[k] = { amt, name, at: now, by: role };
+            d.log = [...(d.log || []), { at: now, by: role, name, what: `${k === "opening" ? "Opening" : "Closing"} cash ${prev ? `changed from ${prev.amt} to` : "set to"} ${amt}` }].slice(-200);
+          } else if (parts[2] === "reopen" && method === "POST") {
+            if (role !== "owner" || !d.closing) { err = "forbidden"; return false; }
+            d.log = [...(d.log || []), { at: now, by: role, name, what: `Closing removed (was ${d.closing.amt})` }]; d.closing = null;
+          } else if (parts[2] === "borrow" && !parts[3] && method === "POST") {
+            const amt = money(b.amt), person = str(b.who, 40); if (!amt || !person) { err = !amt ? "amount" : "who"; return false; }
+            if (d.closing && role !== "owner") { err = "closed"; return false; }
+            const x = { id: randomUUID().slice(0, 8), amt, who: person, note: str(b.note, 120), at: now, name, by: role, returned: false };
+            d.borrowed = [...(d.borrowed || []), x];
+            d.log = [...(d.log || []), { at: now, by: role, name, what: `${person} borrowed ${amt}${x.note ? ` (${x.note})` : ""}` }].slice(-200);
+          } else if (parts[2] === "borrow" && parts[3]) {
+            const x = (d.borrowed || []).find((y) => y.id === parts[3]); if (!x) { err = "not_found"; return false; }
+            if (method === "PATCH") {
+              if (d.closing && role !== "owner") { err = "closed"; return false; }
+              x.returned = !!b.returned; x.returnedAt = x.returned ? now : null; x.returnedTo = x.returned ? name : "";
+              d.log = [...(d.log || []), { at: now, by: role, name, what: `${x.who}'s ${x.amt} marked ${x.returned ? "returned" : "not returned"}` }].slice(-200);
+            } else if (method === "DELETE") {
+              if (role !== "owner") { err = "forbidden"; return false; }
+              d.borrowed = d.borrowed.filter((y) => y.id !== x.id);
+              d.log = [...(d.log || []), { at: now, by: role, name, what: `Removed ${x.who}'s borrowed ${x.amt}` }].slice(-200);
+            } else { err = "not_found"; return false; }
+          } else { err = "not_found"; return false; }
+        }, INIT);
+        if (err) return err === "forbidden" ? forbidden() : bad(err, err === "not_found" ? 404 : err === "closed" ? 409 : 400);
+        return json(await view(r.data));
       }
 
       if (parts[1] === "sales" && method === "GET") {

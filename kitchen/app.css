@@ -480,3 +480,25 @@ body[data-role=kitchen] .ohead h1{color:#fff}
 .pcart>*{flex-shrink:0}
 .pform{grid-template-columns:2fr 1fr}
 .pform .f label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+/* cash drawer */
+.cstats .stat.hl{border-color:var(--ink);border-width:2px}
+.cstats .stat.ok b,.cdiff.ok,.cprev.ok{color:var(--ok)}
+.cstats .stat.short b,.cdiff.short,.cprev.short{color:var(--red)}
+.cstats .stat.over b,.cdiff.over,.cprev.over{color:#b26a00}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start;margin-bottom:16px}
+.cgrid .panel{margin:0}
+.cgrid h3{margin-top:0}
+.cbig{font-family:"Archivo Black",sans-serif;font-size:32px;margin:0 0 4px}
+.cdiff{font-weight:800;font-size:20px;margin:10px 0}
+.cprev{font-weight:700;margin:4px 0 12px}
+.bills{margin:-4px 0 12px}.bills summary{cursor:pointer;font-weight:700;color:var(--red);font-size:14px}
+.bgrid2{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.bgrid2 label{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px}.bgrid2 span{min-width:44px}
+.bgrid2 input{width:100%;min-width:0;min-height:38px;padding:6px 8px}
+.blist{display:flex;flex-direction:column;gap:8px}
+.brow{display:flex;justify-content:space-between;gap:10px;border:1px solid var(--line);border-left:5px solid var(--red);border-radius:12px;padding:10px 12px}
+.brow.back{border-left-color:var(--ok);opacity:.8}
+.brow .amt{font-weight:800}
+.bact{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.badd{margin-top:12px}.badd summary{cursor:pointer;font-weight:800;color:var(--red);margin-bottom:10px}
+.clog summary{cursor:pointer}.clog ul{margin:10px 0 0;padding-left:18px}.clog li{margin-bottom:4px}
