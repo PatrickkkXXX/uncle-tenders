@@ -8,6 +8,7 @@ function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("o
 try { await UT.load(); } catch (e) { $("#menu").innerHTML = '<div class="empty"><h3>The menu could not load</h3><p>Check your connection and refresh the page.</p></div>'; return; }
 const TL = window.LANG === "tl";
 const MENU = UT.menu, SHOP = MENU.shop, M = MENU.items.filter((m) => !m.hidden), byId = UT.byId, FLAVORS = MENU.flavors;
+const flavorsFor = (m) => (m.flSet ? FLAVORS.filter((f) => (MENU.flavorGroup || {})[f] === m.flSet) : FLAVORS);
 const CATS = MENU.categories.map((c) => [c[0], (TL && c[3]) || c[1], (TL && c[4]) || c[2]]);
 const desc = (m) => (TL && m.d_tl) || m.d;
 const DIPS = MENU.dips.map((d) => d[0]);
@@ -130,7 +131,13 @@ function openSheet(id, idx) { const src = idx != null ? cart[idx] : null; S = { 
 function drawSheet() {
   const m = byId[S.id], dl = m.dipList || DIPS, dsum = Object.values(S.dp).reduce((a, b) => a + b, 0);
   let h = `<div class="sart">${P(m)}</div><p style="margin:0;color:var(--mute)">${esc(desc(m))} · <strong style="color:var(--red)">${peso(m.p)}</strong></p>`;
-  if (m.fl) h += `<div class="grp"><h4>${m.fl > 1 ? `Pick ${m.fl} flavors` : "Pick a flavor"}<small class="${S.fl.length === m.fl ? "" : "bad"}">${S.fl.length} of ${m.fl}</small></h4><div class="chips">${FLAVORS.map((f) => { const o = (SET.outFlavors || []).includes(f); return `<button class="chip" data-fl="${esc(f)}" aria-pressed="${S.fl.includes(f)}" ${o && !S.fl.includes(f) ? "disabled" : ""}><span data-notr>${esc(f)}</span>${o ? " · <small>out</small>" : ""}</button>`; }).join("")}</div></div>`;
+  if (m.fl) {
+    /* flavors come in two groups; some items only allow one group (R2 House favorites, R3 Signature) */
+    const FG = MENU.flavorGroup || {}, chip = (f) => { const o = (SET.outFlavors || []).includes(f); return `<button class="chip" data-fl="${esc(f)}" aria-pressed="${S.fl.includes(f)}" ${o && !S.fl.includes(f) ? "disabled" : ""}><span data-notr>${esc(f)}</span>${o ? " · <small>out</small>" : ""}</button>`; };
+    const allowed = flavorsFor(m), groups = [["hf", "House favorites"], ["sf", "Signature flavors"]].map(([k, l]) => [l, allowed.filter((f) => FG[f] === k)]).filter(([, l]) => l.length), rest = allowed.filter((f) => !FG[f]);
+    const what = m.flSet === "hf" ? "House Favorite flavor" : m.flSet === "sf" ? "Signature flavor" : "flavor";
+    h += `<div class="grp"><h4>${m.fl > 1 ? `Pick ${m.fl} ${what}s` : `Pick a ${what}`}<small class="${S.fl.length === m.fl ? "" : "bad"}">${S.fl.length} of ${m.fl}</small></h4>${groups.length > 1 || (groups.length && m.flSet) ? groups.map(([l, list]) => `<p class="flg">${l}</p><div class="chips">${list.map(chip).join("")}</div>`).join("") + (rest.length ? `<div class="chips">${rest.map(chip).join("")}</div>` : "") : `<div class="chips">${allowed.map(chip).join("")}</div>`}</div>`;
+  }
   if (m.dp) h += `<div class="grp"><h4>${m.dp > 1 ? `Pick ${m.dp} dips` : "Pick a dip"}<small class="${dsum === m.dp ? "" : "bad"}">${dsum} of ${m.dp}</small></h4><div class="dips">${dl.map((d) => `<div class="dip"><span><i style="background:${esc(UT.dipColor[d] || "#eee")}"></i><span data-notr>${esc(d)}</span>${(SET.outDips || []).includes(d) ? " · <small>out</small>" : ""}</span><div class="mini"><button data-dm="${esc(d)}" aria-label="Less ${esc(d)}">−</button><span>${S.dp[d] || 0}</span><button data-dp="${esc(d)}" aria-label="More ${esc(d)}" ${(SET.outDips || []).includes(d) ? "disabled" : ""}>+</button></div></div>`).join("")}</div></div>`;
   h += `<div class="grp"><h4><label for="sNote">Note for the kitchen</label><small>optional</small></h4><textarea id="sNote" maxlength="120" placeholder="Extra crispy, sauce on the side…">${esc(S.note)}</textarea></div>`;
   $("#sBody").innerHTML = h; $("#sQty").textContent = S.qty;

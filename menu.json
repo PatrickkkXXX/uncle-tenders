@@ -1,4 +1,5 @@
 {
+ "rev": 2,
  "shop": {
   "name": "Uncle Tenders",
   "facebook": "https://www.facebook.com/share/18Tdt9rLy5/",
@@ -22,29 +23,41 @@
   }
  },
  "flavors": [
-  "Original",
-  "Garlic Parmesan",
+  "Sweet Heat",
   "Honey Butter",
-  "Buffalo",
-  "Soy Garlic",
-  "Salted Egg"
+  "Orange Glaze",
+  "Mango Habanero",
+  "Jack Glaze",
+  "Cheese Dust",
+  "Salted Egg",
+  "Italian Parmesan",
+  "Lemon Pepper",
+  "Cajun"
  ],
+ "flavorGroup": {
+  "Sweet Heat": "hf",
+  "Honey Butter": "hf",
+  "Orange Glaze": "hf",
+  "Mango Habanero": "hf",
+  "Jack Glaze": "hf",
+  "Cheese Dust": "sf",
+  "Salted Egg": "sf",
+  "Italian Parmesan": "sf",
+  "Lemon Pepper": "sf",
+  "Cajun": "sf"
+ },
  "dips": [
   [
-   "Garlic Mayo",
-   "#f4ecd2"
+   "Garlic Ranch",
+   "#eef0e4"
   ],
   [
-   "Cheese",
-   "#f7c23a"
-  ],
-  [
-   "Honey Mustard",
+   "Uncle Sauce",
    "#e0a325"
   ],
   [
-   "Ranch",
-   "#eef0e4"
+   "Spicy Mayo",
+   "#f08a4b"
   ]
  ],
  "categories": [
@@ -95,25 +108,23 @@
   {
    "id": "R1",
    "c": "value",
-   "n": "2-pc Rice Meal",
-   "d": "2 pcs boneless chicken, rice & dip",
-   "p": 175,
+   "n": "2-pc Original Rice Meal",
+   "d": "2 pcs original boneless chicken & rice",
+   "p": 145,
    "pcs": 2,
-   "fl": 1,
-   "dp": 1,
    "img": "/img/R1.jpg",
    "a": {
     "k": "meal",
     "t": 2
    },
-   "d_tl": "2 pirasong boneless chicken, kanin at dip"
+   "d_tl": "2 pirasong original boneless chicken at kanin"
   },
   {
    "id": "R2",
    "c": "value",
-   "n": "3-pc Rice Meal",
-   "d": "3 pcs boneless chicken, rice & dip",
-   "p": 195,
+   "n": "3-pc House Favorite Rice Meal",
+   "d": "3 pcs boneless chicken in a House Favorite flavor, rice & dip",
+   "p": 170,
    "pcs": 3,
    "fl": 1,
    "dp": 1,
@@ -122,7 +133,25 @@
     "k": "meal",
     "t": 3
    },
-   "d_tl": "3 pirasong boneless chicken, kanin at dip"
+   "d_tl": "3 pirasong boneless chicken (House Favorite na flavor), kanin at dip",
+   "flSet": "hf"
+  },
+  {
+   "id": "R3",
+   "c": "value",
+   "n": "3-pc Signature Rice Meal",
+   "d": "3 pcs boneless chicken in a Signature flavor, rice & dip",
+   "d_tl": "3 pirasong boneless chicken (Signature na flavor), kanin at dip",
+   "p": 185,
+   "pcs": 3,
+   "fl": 1,
+   "dp": 1,
+   "flSet": "sf",
+   "img": "/img/R2.jpg",
+   "a": {
+    "k": "meal",
+    "t": 3
+   }
   },
   {
    "id": "C1",
@@ -181,7 +210,7 @@
    "c": "bundles",
    "n": "7-pc Bundle",
    "d": "7 pcs boneless chicken, 1 flavor & 2 dips",
-   "p": 295,
+   "p": 285,
    "pcs": 7,
    "fl": 1,
    "dp": 2,
@@ -228,7 +257,7 @@
    "id": "BK",
    "c": "barkada",
    "n": "Barkada Box",
-   "d": "30 pcs boneless chicken, 4 flavors & 4 dips",
+   "d": "30 pcs boneless chicken, 4 flavors & 4 dips + 1.5 L Coke",
    "p": 1150,
    "pcs": 30,
    "fl": 4,
@@ -237,7 +266,7 @@
    "a": {
     "k": "big"
    },
-   "d_tl": "30 pirasong boneless chicken, 4 flavors at 4 dips"
+   "d_tl": "30 pirasong boneless chicken, 4 flavors at 4 dips + 1.5 L Coke"
   },
   {
    "id": "A1",
@@ -267,7 +296,7 @@
    "id": "A3",
    "c": "addons",
    "n": "Tallos Churros",
-   "d": "4 pcs + dip",
+   "d": "8 pcs + dip",
    "p": 140,
    "dp": 1,
    "dipList": [
@@ -277,7 +306,7 @@
    "a": {
     "k": "churros"
    },
-   "d_tl": "4 piraso + dip"
+   "d_tl": "8 piraso + dip"
   },
   {
    "id": "A4",
@@ -300,6 +329,19 @@
     "k": "rice"
    },
    "d_tl": "Dagdag na isang cup ng kanin"
+  },
+  {
+   "id": "A6",
+   "c": "addons",
+   "n": "Additional dip",
+   "d": "4 oz dip: Garlic Ranch, Uncle Sauce or Spicy Mayo",
+   "d_tl": "4 oz na dip: Garlic Ranch, Uncle Sauce o Spicy Mayo",
+   "p": 45,
+   "dp": 1,
+   "dipOz": 4,
+   "a": {
+    "k": "dip"
+   }
   },
   {
    "id": "D1",

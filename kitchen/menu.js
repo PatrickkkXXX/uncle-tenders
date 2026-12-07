@@ -26,8 +26,9 @@ function render() {
   </div>
   <div class="grid2">
     <div class="panel"><h3>Flavors</h3><p class="backend" style="margin-top:-6px">Customers pick from these for chicken items. New flavors get a sauce in the Stock tab automatically.</p>
-      <div class="flchips">${W.flavors.map((f, i) => `<span>${esc(f)}<button data-delfl="${i}" aria-label="Remove ${esc(f)}">×</button></span>`).join("")}</div>
-      <div class="addrow"><input id="newFl" type="text" maxlength="30" placeholder="New flavor, e.g. Spicy Korean"><button class="btn sm" id="addFl">Add flavor</button></div></div>
+      <p class="backend" style="margin:0 0 8px">Tap <b>HF</b> or <b>SF</b> to put a flavor in House favorites or Signature. Items set to one group only offer those flavors.</p>
+      <div class="flchips">${W.flavors.map((f, i) => { const g = (W.flavorGroup || {})[f] || ""; return `<span>${esc(f)}<button class="fg ${g}" data-fg="${i}" title="Group: ${g === "hf" ? "House favorites" : g === "sf" ? "Signature" : "none"}">${g ? g.toUpperCase() : "–"}</button><button data-delfl="${i}" aria-label="Remove ${esc(f)}">×</button></span>`; }).join("")}</div>
+      <div class="addrow"><input id="newFl" type="text" maxlength="30" placeholder="New flavor, e.g. Spicy Korean"><select id="newFlG" aria-label="Group"><option value="hf">House favorites</option><option value="sf">Signature</option><option value="">No group</option></select><button class="btn sm" id="addFl">Add flavor</button></div></div>
     <div class="panel"><h3>Dips</h3><p class="backend" style="margin-top:-6px">The color is only for the little dot on the menu.</p>
       ${W.dips.map(([n, c], i) => `<div class="drow"><input type="text" maxlength="30" value="${esc(n)}" data-dipn="${i}" aria-label="Dip name"><input type="color" value="${esc(c)}" data-dipc="${i}" aria-label="Dip color"><button class="x" data-deldip="${i}" aria-label="Remove dip">×</button></div>`).join("")}
       <div class="addrow" style="margin-top:8px"><input id="newDip" type="text" maxlength="30" placeholder="New dip, e.g. Sriracha Mayo"><button class="btn sm" id="addDip">Add dip</button></div></div>
@@ -78,7 +79,8 @@ $("#menuBody").addEventListener("click", (e) => {
   if (b.dataset.edit) return itemDialog(+b.dataset.edit);
   if (b.dataset.hide) { const it = W.items[+b.dataset.hide]; it.hidden = !it.hidden; if (!it.hidden) delete it.hidden; }
   else if (b.dataset.delfl) { const f = W.flavors[+b.dataset.delfl]; if (W.flavors.length <= 1) return K.toast("Keep at least one flavor"); W.flavors.splice(+b.dataset.delfl, 1); W.items.forEach((it) => { if (it.fl > W.flavors.length) it.fl = W.flavors.length; }); K.toast(`${f} removed. Save to apply`); }
-  else if (b.id === "addFl") { const v = $("#newFl").value.trim(); if (!v) return; if (W.flavors.includes(v)) return K.toast("That flavor is already there"); W.flavors.push(v); }
+  else if (b.id === "addFl") { const v = $("#newFl").value.trim(); if (!v) return; if (W.flavors.includes(v)) return K.toast("That flavor is already there"); W.flavors.push(v); W.flavorGroup = W.flavorGroup || {}; if ($("#newFlG").value) W.flavorGroup[v] = $("#newFlG").value; }
+  else if (b.dataset.fg) { const f = W.flavors[+b.dataset.fg]; W.flavorGroup = W.flavorGroup || {}; const g = W.flavorGroup[f]; if (g === "hf") W.flavorGroup[f] = "sf"; else if (g === "sf") delete W.flavorGroup[f]; else W.flavorGroup[f] = "hf"; }
   else if (b.dataset.deldip) W.dips.splice(+b.dataset.deldip, 1);
   else if (b.id === "addDip") { const v = $("#newDip").value.trim(); if (!v) return; if (W.dips.some((d) => d[0] === v)) return K.toast("That dip is already there"); W.dips.push([v, "#f4ecd2"]); }
   else if (b.dataset.cup) { const i = +b.dataset.cup; [W.categories[i - 1], W.categories[i]] = [W.categories[i], W.categories[i - 1]]; }
@@ -106,6 +108,7 @@ function itemDialog(ix) {
     <div class="f"><label for="iPcs">Pieces of chicken</label><input id="iPcs" type="text" inputmode="numeric" value="${it.pcs || 0}"></div>
     <div class="f"><label for="iFl">Flavors to pick</label><input id="iFl" type="text" inputmode="numeric" value="${it.fl || 0}"></div>
     <div class="f"><label for="iDp">Dips to pick</label><input id="iDp" type="text" inputmode="numeric" value="${it.dp || 0}"></div>
+    <div class="f"><label for="iFs">Which flavors?</label><select id="iFs"><option value="">All flavors</option><option value="hf" ${it.flSet === "hf" ? "selected" : ""}>House favorites only</option><option value="sf" ${it.flSet === "sf" ? "selected" : ""}>Signature only</option></select></div>
   </div>
   <div class="f"><label for="iDl">Which dips can they pick?</label><select id="iDl"><option value="">Any dip from the dips list</option><option value="custom" ${it.dipList ? "selected" : ""}>Only these (type below)</option></select><input id="iDlc" type="text" placeholder="e.g. Chocolate, Caramel" value="${esc((it.dipList || []).join(", "))}" ${it.dipList ? "" : "hidden"} style="margin-top:6px"><small class="backend">Dips list: ${esc(allDips.join(", "))}</small></div>
   <div class="formgrid">
@@ -125,6 +128,7 @@ function itemDialog(ix) {
     const o = { ...it, id, n, c: $("#iC").value, p: num("#iP", 100000), d: $("#iD").value.trim(), a: { ...(it.a || {}), k: $("#iK").value } };
     const dtl = $("#iDtl").value.trim(); if (dtl) o.d_tl = dtl; else delete o.d_tl;
     for (const [k, sel, hi] of [["pcs", "#iPcs", 200], ["fl", "#iFl", W.flavors.length], ["dp", "#iDp", 10]]) { const v = num(sel, hi); if (v) o[k] = v; else delete o[k]; }
+    if ($("#iFs").value) o.flSet = $("#iFs").value; else delete o.flSet;
     if (o.pcs && !o.a.t) o.a.t = Math.min(o.pcs, 9);
     const dl = $("#iDl").value === "custom" ? $("#iDlc").value.split(",").map((x) => x.trim()).filter(Boolean) : [];
     if (dl.length) o.dipList = dl; else delete o.dipList;

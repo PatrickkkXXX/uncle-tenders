@@ -22,18 +22,27 @@ let MENU = null, MENU_AT = 0;
 // The menu edited in the kitchen page is stored in Blobs; menu.json in the repo is the starting point.
 async function getMenu(req) {
   if (!MENU || Date.now() - MENU_AT > 20_000) {
-    const saved = await getStore({ name: "shop", consistency: "strong" }).get("menu", { type: "json" });
-    if (saved) MENU = saved;
-    else {
-      const r = await fetch(new URL("/menu.json", req.url));
-      if (!r.ok) throw new Error("menu.json could not be loaded");
-      MENU = await r.json();
-    }
+    const st = getStore({ name: "shop", consistency: "strong" });
+    const saved = await st.get("menu", { type: "json" });
+    let file = null;
+    try { const r = await fetch(new URL("/menu.json", req.url)); if (r.ok) file = await r.json(); } catch (e) { console.error("menu.json", e); }
+    if (saved && file && (Number(file.rev) || 0) > (Number(saved.rev) || 0)) {
+      /* a newer menu.json was pushed: use its items, flavors and dips, keep the owner's shop details (hours, GCash numbers, links) */
+      try {
+        const merged = cleanMenu({ ...file, shop: { ...file.shop, ...(saved.shop || {}) } });
+        await st.setJSON(`menu-backup-${Number(saved.rev) || 0}`, saved);
+        await st.setJSON("menu", merged);
+        MENU = merged; MENU_AT = Date.now();
+        await syncMenuStock(req, merged, true);
+      } catch (e) { console.error("menu upgrade", e); MENU = saved; }
+    } else if (saved) MENU = saved;
+    else if (file) MENU = file;
+    else throw new Error("menu.json could not be loaded");
     MENU_AT = Date.now();
   }
   return MENU;
 }
-const ART_KINDS = ["meal", "box", "big", "fries", "churros", "mac", "rice", "bottle"];
+const ART_KINDS = ["meal", "box", "big", "fries", "churros", "mac", "rice", "bottle", "dip"];
 function cleanMenu(b) {
   const S = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
   const N = (v, lo, hi) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : lo; };
@@ -57,6 +66,8 @@ function cleanMenu(b) {
     const pcs = N(it.pcs, 0, 200); if (pcs) o.pcs = pcs;
     const fl = N(it.fl, 0, flavors.length); if (fl) o.fl = fl;
     const dp = N(it.dp, 0, 10); if (dp) o.dp = dp;
+    if (["hf", "sf"].includes(it.flSet)) o.flSet = it.flSet;
+    const dipOz = Number(it.dipOz); if (Number.isFinite(dipOz) && dipOz > 0) o.dipOz = Math.min(64, Math.round(dipOz * 10) / 10); /* bigger dip, e.g. the 4 oz Additional dip */ /* only House favorites or only Signature flavors */
     if (Array.isArray(it.dipList)) { const dl = [...new Set(it.dipList.map((x) => S(x, 30)).filter(Boolean))].slice(0, 10); if (dl.length) o.dipList = dl; }
     if (typeof it.img === "string" && /^\/img\/[\w.-]+\.(jpe?g|png|webp)$/i.test(it.img)) o.img = it.img;
     const tag = S(it.tag, 20); if (tag) o.tag = tag;
@@ -72,7 +83,29 @@ function cleanMenu(b) {
   const P = (x) => ({ label: S(x && x.label, 20), number: S(x && x.number, 40), name: S(x && x.name, 50) });
   const url = (u, def) => (/^https:\/\/[\w.-]+\/\S*$/.test(u || "") ? u.slice(0, 200) : def);
   const shop = { name: S(sh.name, 40) || "Uncle Tenders", facebook: url(sh.facebook, "https://www.facebook.com/share/18Tdt9rLy5/"), address: S(sh.address, 160) || "Poblacion Sur, Santa Maria, 2705 Ilocos Sur", pin: (/^-?\d{1,2}\.\d{3,8},\s*-?\d{1,3}\.\d{3,8}$/.test(S(sh.pin, 40)) ? S(sh.pin, 40).replace(/\s/g, "") : ""), instagram: (S(sh.instagram, 40).replace(/^@/, "").replace(/[^\w.]/g, "") || "uncle.tenders"), messenger: url(sh.messenger, "https://m.me/uncletenders"), openMinutes: N(sh.openMinutes, 0, 1439), closeMinutes: N(sh.closeMinutes, 1, 1440), pay: { gcash: { ...P(pay.gcash), label: "GCash" }, maya: { ...P(pay.maya), label: "Maya" } } };
-  return { shop, flavors, dips, categories, items };
+  const flavorGroup = {}; for (const f of flavors) if (b.flavorGroup && ["hf", "sf"].includes(b.flavorGroup[f])) flavorGroup[f] = b.flavorGroup[f];
+  return { rev: N(b.rev, 0, 1e6), shop, flavors, flavorGroup, dips, categories, items };
+}
+// New flavors and dips get their own stock items so usage can be tracked.
+async function syncMenuStock(req, clean, upgrade = false) {
+  try {
+    if (upgrade) await updateInventory(req, (inv) => {
+      inv.recipes = inv.recipes || {};
+      const has = (id) => inv.items.some((x) => x.id === id);
+      /* new R3 uses the same rice and packaging as R2 */
+      if (!inv.recipes.R3 && inv.recipes.R2) inv.recipes.R3 = JSON.parse(JSON.stringify(inv.recipes.R2));
+      /* Barkada box now comes with a 1.5 L Coke */
+      const bk = inv.recipes.BK || (inv.recipes.BK = { all: [], takeout: [] });
+      if (has("coke-15") && !(bk.all || []).some((x) => x.ing === "coke-15")) (bk.all = bk.all || []).push({ ing: "coke-15", amt: 1 });
+      /* churros went from 4 to 8 pieces */
+      const ch = ((inv.recipes.A3 || {}).all || []).find((x) => x.ing === "churros"); if (ch && ch.amt === 4) ch.amt = 8;
+    });
+    await updateInventory(req, (inv) => {
+            const has = (id) => inv.items.some((x) => x.id === id);
+            for (const f of clean.flavors) if (f !== "Original" && !inv.flavors[f]) { const id = "sauce-" + slug(f); if (!has(id)) inv.items.push({ id, name: f + " sauce", group: "Sauces", unit: "oz", qty: 0, low: 16, full: 64, tracked: false }); inv.flavors[f] = { ing: id, amt: 0.25 }; }
+            for (const [d] of clean.dips) if (!inv.dips[d]) { const id = "dip-" + slug(d); if (!has(id)) inv.items.push({ id, name: d + " dip", group: "Dips", unit: "oz", qty: 0, low: 16, full: 64, tracked: false }); inv.dips[d] = { ing: id, amt: 1 }; }
+          });
+  } catch (e) { console.error("menu->stock", e); }
 }
 // Items, flavors and dips that can't be made because a stock item ran out.
 async function stockOuts(menu) {
@@ -196,7 +229,7 @@ async function createOrder(req) {
     if (!Number.isInteger(qty) || qty < 1 || qty > 50) return bad("qty");
     let fl = [];
     if (it.fl) {
-      fl = Array.isArray(l.fl) ? l.fl.filter((f) => menu.flavors.includes(f)) : [];
+      fl = Array.isArray(l.fl) ? l.fl.filter((f) => menu.flavors.includes(f) && (!it.flSet || (menu.flavorGroup || {})[f] === it.flSet)) : [];
       if (fl.length !== it.fl || new Set(fl).size !== fl.length) return bad("flavors");
       if (fl.some((f) => outs.flavors.includes(f))) return bad("sold_out", 409);
     }
@@ -350,13 +383,14 @@ function defaultInventory(menu) {
   const recipes = {
     R1: r([u("rice", 150)], [u("rice-box", 1), u("utensils", 1)]),
     R2: r([u("rice", 150)], [u("rice-box", 1), u("utensils", 1)]),
+    R3: r([u("rice", 150)], [u("rice-box", 1), u("utensils", 1)]),
     C1: r([u("fries", 100), u("flock-box", 1)], [u("utensils", 1)]),
     C2: r([u("mac", 120), u("mac-tray", 1), u("flock-box", 1)], [u("utensils", 1)]),
     C3: r([u("fries", 100), u("mac", 120), u("mac-tray", 1), u("flock-box", 1)], [u("utensils", 1)]),
-    B1: r([u("box-small", 1)]), B2: r([u("box-large", 1)]), B3: r([u("box-large", 1)]), BK: r([u("box-barkada", 1)]),
+    B1: r([u("box-small", 1)]), B2: r([u("box-large", 1)]), B3: r([u("box-large", 1)]), BK: r([u("box-barkada", 1), u("coke-15", 1)]),
     A1: r([u("fries", 200), u("cajun", 5), u("fry-cup", 1)]),
     A2: r([u("fries", 200), u("cheese-sauce", 2), u("fry-cup", 1)]),
-    A3: r([u("churros", 4)]),
+    A3: r([u("churros", 8)]),
     A4: r([u("mac", 150), u("mac-tray", 1)]),
     A5: r([u("rice", 150)]),
     D1: r([u("coke", 1)]), D2: r([u("sprite", 1)]), D3: r([u("royal", 1)]), D4: r([u("water", 1)]), D5: r([u("coke-15", 1)]), D6: r([u("royal-15", 1)]),
@@ -415,7 +449,7 @@ function usageFor(order, menu, inv) {
       const fl = l.fl || [];
       if (fl.length) fl.forEach((f) => { const s = inv.flavors[f]; if (s) add(s.ing, s.amt * (it.pcs / fl.length) * q); });
     }
-    for (const [d, n] of Object.entries(l.dp || {})) { const s = inv.dips[d]; if (s) add(s.ing, s.amt * n * q); add(inv.dipCup, n * q); }
+    for (const [d, n] of Object.entries(l.dp || {})) { const s = inv.dips[d]; if (s) add(s.ing, (it.dipOz || s.amt) * n * q); add(inv.dipCup, n * q); }
   }
   if (takeout) (inv.takeoutOrder || []).forEach((x) => add(x.ing, x.amt));
   for (const k of Object.keys(use)) use[k] = Math.round(use[k] * 100) / 100;
@@ -819,14 +853,7 @@ export default async (req) => {
         try { clean = cleanMenu(await req.json()); } catch (e) { return bad(e.code || "bad_menu"); }
         await shop().setJSON("menu", clean);
         MENU = clean; MENU_AT = Date.now();
-        // New flavors and dips get their own stock items so usage can be tracked.
-        try {
-          await updateInventory(req, (inv) => {
-            const has = (id) => inv.items.some((x) => x.id === id);
-            for (const f of clean.flavors) if (f !== "Original" && !inv.flavors[f]) { const id = "sauce-" + slug(f); if (!has(id)) inv.items.push({ id, name: f + " sauce", group: "Sauces", unit: "oz", qty: 0, low: 16, full: 64, tracked: false }); inv.flavors[f] = { ing: id, amt: 0.25 }; }
-            for (const [d] of clean.dips) if (!inv.dips[d]) { const id = "dip-" + slug(d); if (!has(id)) inv.items.push({ id, name: d + " dip", group: "Dips", unit: "oz", qty: 0, low: 16, full: 64, tracked: false }); inv.dips[d] = { ing: id, amt: 1 }; }
-          });
-        } catch (e) { console.error("menu->stock", e); }
+        await syncMenuStock(req, clean);
         return json(clean);
       }
 
