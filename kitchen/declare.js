@@ -33,7 +33,7 @@ function form() {
     <details class="bills"><summary>Count by bills and coins</summary><div class="bgrid2">${BILLS.map((v) => `<label><span>₱${v}</span><input type="number" min="0" step="1" inputmode="numeric" data-dbill="${v}" placeholder="0"></label>`).join("")}</div></details>
     <div class="f"><label>Photo <small class="backend">the staff member holding the money</small></label>
       <div class="dphoto">${PHOTO ? `<img src="${PHOTO}" alt="Photo preview">` : '<span class="backend">No photo yet</span>'}</div>
-      <label class="btn ghost sm" for="dCam" style="cursor:pointer;width:max-content">${PHOTO ? "Retake photo" : "Take photo"}</label><input id="dCam" type="file" accept="image/*" capture="user" hidden></div>
+      <button type="button" class="btn ghost sm" id="dCamBtn">${PHOTO ? "Retake photo" : "Take photo"}</button><input id="dCam" type="file" accept="image/*" capture="user" hidden></div>
     <div class="f"><label for="dNote">Note <small class="backend">optional</small></label><input id="dNote" type="text" maxlength="120" placeholder="e.g. bus fare only"></div>
     ${who && who.hasPin ? `<div class="f"><label for="dPin">${esc(who.name)}'s PIN</label><input id="dPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Same PIN as the time clock"></div>` : who ? '<p class="backend">This employee has no PIN yet. The owner can set one in Staff.</p>' : ""}
     <p class="perr" id="dErr"></p>
@@ -70,6 +70,39 @@ async function photos() {
     } catch (e) { el.innerHTML = '<span class="backend">Photo unavailable</span>'; }
   }
 }
+/* live camera in the page: the browser asks for permission once, then shows the camera */
+let STREAM = null, FACING = "user";
+const stopCam = () => { if (STREAM) STREAM.getTracks().forEach((t) => t.stop()); STREAM = null; };
+async function openCamera(onShot) {
+  const M = $("#smodal"), B = $("#smbox");
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return $("#dCam").click(); /* older browser: use the device's own camera or files */
+  B.innerHTML = `<h2 style="margin-top:0">Take photo</h2><p class="backend" style="margin-top:-6px">Hold the money where the camera can see it.</p>
+    <div class="camwrap"><video id="camV" autoplay playsinline muted></video><p class="backend" id="camMsg">Starting the camera… If the browser asks, tap <b>Allow</b>.</p></div>
+    <div class="camact"><button class="btn ghost" id="camCancel" type="button">Cancel</button><button class="btn ghost" id="camFlip" type="button">Switch camera</button><button class="btn" id="camShot" type="button" disabled>Capture</button></div>`;
+  M.hidden = false;
+  const close = () => { stopCam(); M.hidden = true; };
+  const mo = new MutationObserver(() => { if (M.hidden) { stopCam(); mo.disconnect(); } }); mo.observe(M, { attributes: true, attributeFilter: ["hidden"] }); /* camera turns off however the window closes */
+  $("#camCancel").onclick = close;
+  const start = async () => {
+    stopCam(); $("#camShot").disabled = true;
+    try {
+      STREAM = await navigator.mediaDevices.getUserMedia({ video: { facingMode: FACING, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+      const v = $("#camV"); v.srcObject = STREAM; v.classList.toggle("mirror", FACING === "user"); await v.play().catch(() => {});
+      $("#camMsg").textContent = ""; $("#camShot").disabled = false;
+    } catch (e) {
+      const blocked = e && (e.name === "NotAllowedError" || e.name === "SecurityError");
+      $("#camMsg").innerHTML = blocked ? "The camera is blocked for this page. Allow it in the browser's site settings (the camera or lock icon next to the address), then try again." : "Couldn't start the camera on this device.";
+      $("#camShot").textContent = "Use the device camera instead"; $("#camShot").disabled = false; $("#camShot").onclick = () => { close(); $("#dCam").click(); };
+    }
+  };
+  $("#camFlip").onclick = () => { FACING = FACING === "user" ? "environment" : "user"; start(); };
+  $("#camShot").onclick = () => {
+    const v = $("#camV"); if (!v.videoWidth) return;
+    const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0);
+    c.toBlob((b) => { close(); if (b) onShot(b); }, "image/jpeg", 0.9);
+  };
+  await start();
+}
 /* photo: shrink it and stamp name, amount, date and time on it */
 function stampPhoto(file, label) {
   return new Promise((ok, fail) => {
@@ -95,6 +128,8 @@ function wire() {
   document.querySelectorAll("#declBody [data-who]").forEach((b) => (b.onclick = () => { const k = keep(); PICK = b.dataset.who; draw(); restore(k); }));
   document.querySelectorAll("#declBody [data-kind]").forEach((b) => (b.onclick = () => { const k = keep(); KIND = b.dataset.kind; draw(); restore(k); }));
   document.querySelectorAll("#declBody [data-dbill]").forEach((i) => (i.oninput = () => { const t = [...document.querySelectorAll("#declBody [data-dbill]")].reduce((a, x) => a + (+x.value || 0) * +x.dataset.dbill, 0); $("#dAmt").value = t || ""; }));
+  const setShot = (f) => { const k = keep(); if (PHOTO) URL.revokeObjectURL(PHOTO); RAW = f; PHOTO = URL.createObjectURL(f); draw(); restore(k); };
+  const cb = $("#dCamBtn"); if (cb) cb.onclick = () => openCamera(setShot);
   const cam = $("#dCam"); if (cam) cam.onchange = async () => {
     const f = cam.files[0]; if (!f) return; const k = keep();
     if (PHOTO) URL.revokeObjectURL(PHOTO); RAW = f; PHOTO = URL.createObjectURL(f); draw(); restore(k); /* name, amount, date and time are printed on it when saving */
