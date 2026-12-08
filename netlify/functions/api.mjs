@@ -557,7 +557,7 @@ export default async (req) => {
         const p1 = parts[1], allowed =
           (p1 === "orders" && (method === "GET" || method === "PATCH")) ||
           (role === "cashier" && p1 === "orders" && !parts[2] && method === "POST") ||
-          (role === "cashier" && p1 === "cash") ||
+          (role === "cashier" && (p1 === "cash" || p1 === "declare")) ||
           (p1 === "requests" && method === "PATCH") ||
           (p1 === "clock" && method === "POST") || (p1 === "staff" && !parts[2] && method === "GET") ||
           (role === "cashier" && ((p1 === "stock" && !parts[2] && method === "GET") || (p1 === "stock" && parts[2] === "adjust" && method === "POST") || (p1 === "settings" && method === "PUT")));
@@ -651,6 +651,62 @@ export default async (req) => {
         const day = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("day") || "") ? url.searchParams.get("day") : manilaDay();
         await casJSON(shop(), `requests/${day}`, (d) => { const r = d.list.find((x) => x.id === parts[2]); if (!r) return false; r.done = true; }, { list: [] });
         return json({ ok: true });
+      }
+
+      /* ---------- staff cash declaration: personal money at start/end of shift, with photo ---------- */
+      if (parts[1] === "declare") {
+        const today = manilaDay(), qd = url.searchParams.get("day") || today;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(qd) || qd > today) return bad("day");
+        const key = `declare/${qd}`, INIT = { list: [] };
+        const staffDoc = (await shop().get("staff", { type: "json" })) || { list: [] };
+        if (parts[2] === "photo" && method === "GET") {
+          const r = await shop().getWithMetadata(`declare-photo/${qd}/${str(url.searchParams.get("id"), 20)}`, { type: "arrayBuffer" });
+          if (!r) return new Response("Not found", { status: 404 });
+          return new Response(r.data, { headers: { "content-type": r.metadata?.type || "image/jpeg", "cache-control": "private, no-store" } });
+        }
+        if (!parts[2] && method === "GET") {
+          const d = (await shop().get(key, { type: "json" })) || INIT;
+          return json({ day: qd, today, role, list: d.list, staff: staffDoc.list.filter((x) => x.active !== false).map((x) => ({ id: x.id, name: x.name, hasPin: !!x.pin })) });
+        }
+        if (!parts[2] && method === "POST") {
+          if (qd !== today) return bad("day");
+          const b = (await req.json().catch(() => null)) || {};
+          const amt = Math.round(Number(b.amt) * 100) / 100; if (!Number.isFinite(amt) || amt < 0 || amt > 1e6 || b.amt === "" || b.amt === null) return bad("amount");
+          let name = str(b.name, 40), staffId = "", pinOk = false;
+          if (b.staffId) {
+            const who = staffDoc.list.find((x) => x.id === b.staffId && x.active !== false); if (!who) return bad("not_found", 404);
+            name = who.name; staffId = who.id;
+            if (who.pin) {
+              const fails = (await shop().get("pinfail", { type: "json" })) || {}, f = fails[who.id];
+              if (f && f.n >= 5 && Date.now() - f.at < 120000) return bad("locked", 429);
+              const h = createHash("sha256").update(`ut-staff:${who.id}:${String(b.pin || "")}`).digest("hex");
+              let same = false; try { same = timingSafeEqual(Buffer.from(who.pin), Buffer.from(h)); } catch (e) {}
+              if (!same) { fails[who.id] = { n: (f && Date.now() - f.at < 300000 ? f.n : 0) + 1, at: Date.now() }; await shop().setJSON("pinfail", fails); await new Promise((r) => setTimeout(r, 900)); return bad("pin", 401); }
+              if (f) { delete fails[who.id]; await shop().setJSON("pinfail", fails); }
+              pinOk = true;
+            }
+          }
+          if (!name) return bad("name");
+          const id = randomUUID().slice(0, 8);
+          let photo = false;
+          if (b.photo) {
+            const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(b.photo); if (!m) return bad("bad_image");
+            const buf = Buffer.from(m[2], "base64"); if (buf.length > 900_000) return bad("too_big", 413);
+            await shop().set(`declare-photo/${qd}/${id}`, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), { metadata: { type: m[1] } });
+            photo = true;
+          }
+          const x = { id, at: Date.now(), name, staffId, pinOk, amt, kind: b.kind === "end" ? "end" : "start", note: str(b.note, 120), photo, by: role };
+          const r = await casJSON(shop(), key, (d) => { d.list.push(x); }, INIT);
+          return json({ ok: true, item: x, list: r.data.list }, 201);
+        }
+        if (parts[2] && method === "DELETE") {
+          if (role !== "owner") return forbidden();
+          let found = false;
+          const r = await casJSON(shop(), key, (d) => { const x = d.list.find((y) => y.id === parts[2]); if (!x || x.voided) return false; x.voided = { at: Date.now(), reason: str(url.searchParams.get("reason"), 80) }; found = true; }, INIT);
+          if (!found) return bad("not_found", 404);
+          return json({ ok: true, list: r.data.list });
+        }
+        return bad("not_found", 404);
       }
 
       /* ---------- cash drawer: opening cash, borrowed cash, closing count ---------- */

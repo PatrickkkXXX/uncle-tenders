@@ -26,6 +26,7 @@
   <button role="tab" data-tab="orders" aria-selected="true">Orders <span class="badge" id="reqBadge" hidden></span></button>
   <button role="tab" data-tab="sales" aria-selected="false">Sales</button>
   <button role="tab" data-tab="cash" aria-selected="false">Cash drawer</button>
+  <button role="tab" data-tab="declare" aria-selected="false">Cash declaration</button>
   <button role="tab" data-tab="customers" aria-selected="false">Customers</button>
   <button role="tab" data-tab="expenses" aria-selected="false">Expenses <span class="badge" id="billBadge" hidden></span></button>
   <button role="tab" data-tab="stock" aria-selected="false">Stock <span class="badge" id="lowBadge" hidden></span></button>
@@ -93,6 +94,8 @@
   <section class="panel" style="margin-top:20px"><h3>Manager</h3><div id="mgrBody"></div></section>
 </div>
 <!-- SETTINGS -->
+<!-- CASH DECLARATION -->
+<div class="ownwrap" id="declView" data-view="declare" hidden><div id="declBody"><p class="backend">Loading…</p></div></div>
 <!-- CASH DRAWER -->
 <div class="ownwrap" id="cashView" data-view="cash" hidden><div id="cashBody"><p class="backend">Loading…</p></div></div>
 <div class="ownwrap" id="setView" data-view="settings" hidden>
@@ -170,5 +173,6 @@
 <script src="/kitchen/print.js?v=20261207"></script>
 <script src="/kitchen/staff.js?v=20261207"></script>
 <script src="/kitchen/cash.js?v=20261207"></script>
+<script src="/kitchen/declare.js?v=20261208"></script>
 </body>
 </html>
