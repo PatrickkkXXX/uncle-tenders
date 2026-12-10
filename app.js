@@ -279,19 +279,36 @@ async function place() {
     else { T0 = { id: null, no: "—", mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table, when: mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : `Pick up ${ck.time}`, name: ck.name, phone: ck.phone, pay: ck.pay, payL: ck.pay === "counter" ? "Pay at counter" : SHOP.pay[ck.pay].label, note: ck.note, total: total(), lines: cart.map((l) => ({ qty: l.qty, n: byId[l.id].n, t: lineTotal(l), o: opts(l) })), cart: [...cart] }; view = "track"; drawCart(); }
   } finally { busy = false; }
 }
+/* order tracking: live through Ably when the shop has it set up (instant), otherwise a check every 5 s.
+   Nothing is checked while the page is hidden, and it stops once the order is served or cancelled. */
+let ES = null, esFor = "", esWait = 3000;
+function stopLive() { try { if (ES) ES.close(); } catch (e) {} ES = null; esFor = ""; }
+async function startLive(id) {
+  if (typeof EventSource === "undefined" || esFor === id) return;
+  stopLive(); esFor = id;
+  let rt = null; try { rt = await api(`orders/${id}/rt`); } catch (e) {}
+  if (!rt || rt.mode !== "ably" || esFor !== id) { if (esFor === id) esFor = ""; return; }
+  const es = new EventSource(`${rt.url}?v=1.2&channels=${encodeURIComponent(rt.channel)}&accessToken=${encodeURIComponent(rt.token)}`); ES = es;
+  es.onopen = () => { esWait = 3000; startPoll.slow = true; };
+  es.onmessage = () => startPoll.tick && startPoll.tick();
+  es.onerror = () => { if (ES !== es) return; startPoll.slow = false; stopLive(); setTimeout(() => { if (T0 && T0.id === id && !document.hidden) startLive(id); }, esWait); esWait = Math.min(esWait * 2, 60000); };
+}
 function startPoll() {
-  clearInterval(poll); if (!T0 || !T0.id) return; $("#myOrder").hidden = false;
-  const tick = async () => {
-    if (document.hidden || !T0 || !T0.id) return;
+  clearTimeout(poll); if (!T0 || !T0.id) return; $("#myOrder").hidden = false;
+  const id = T0.id;
+  const tick = startPoll.tick = async () => {
+    if (!T0 || T0.id !== id) return;
     try { const r = await api(`orders/${T0.id}`); const prev = T0.live && T0.live.status, prevPaid = T0.live && T0.live.paid; T0.live = r; ls.set("track", T0);
       if (prev && prev !== r.status) toast("Order update: " + ((STATUS.find((s) => s[0] === r.status) || [0, "Cancelled"])[1]));
       else if (!prevPaid && r.paid) toast("Payment confirmed");
       if (isShown($("#drawer")) && view === "track") drawCart();
-      if (r.status === "done" || r.status === "cancelled") clearInterval(poll);
-    } catch (e) { if (e.status === 404) { clearInterval(poll); } }
+      if (r.status === "done" || r.status === "cancelled") { clearTimeout(poll); stopLive(); return false; }
+    } catch (e) { if (e.status === 404) { clearTimeout(poll); stopLive(); return false; } }
   };
-  tick(); poll = setInterval(tick, 4000);
+  const loop = async () => { if (document.hidden) return; if ((await tick()) === false) return; poll = setTimeout(loop, startPoll.slow ? 60000 : 5000); };
+  loop(); startLive(id);
 }
+document.addEventListener("visibilitychange", () => { if (document.hidden) { clearTimeout(poll); stopLive(); startPoll.slow = false; } });
 $("#myOrder").onclick = () => { view = "track"; drawCart(); openM($("#drawer")); };
 $("#dBody").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;

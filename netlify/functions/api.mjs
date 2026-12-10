@@ -186,6 +186,34 @@ const keyFor = (id) => {
 };
 const publicView = (o) => ({ id: o.id, no: o.no, status: o.status, paid: o.paid, payRef: o.payRef || "", pay: o.pay, total: o.total, discount: o.discount || 0, stamped: !!o.stamped, rated: !!o.rating });
 
+/* ---------- live updates ----------
+   Every change to orders or table requests bumps a tiny per-day version (screens can check it cheaply)
+   and, when ABLY_API_KEY is set in Netlify, sends a "changed" signal through Ably so open screens refresh at once.
+   Only the signal goes through Ably, never order details. */
+const ABLY_DEFAULT = "https://main.realtime.ably.net";
+const ablyHost = () => env("ABLY_HOST") || ABLY_DEFAULT; /* ABLY_HOST only for testing */
+const rtPrefix = () => (env("ABLY_CHANNEL_PREFIX") || "ut").replace(/[^\w-]/g, "").slice(0, 20) || "ut";
+const ablyAuth = () => { const k = env("ABLY_API_KEY") || ""; return /^[\w-]+\.[\w-]+:\S+$/.test(k) ? "Basic " + Buffer.from(k).toString("base64") : ""; };
+async function changed(day, orderId) {
+  const v = Date.now();
+  try { await shop().setJSON(`ver/${day}`, { v }); } catch (e) { console.error("ver", e); }
+  const auth = ablyAuth(); if (!auth) return v;
+  const chans = [`${rtPrefix()}-orders`, ...(orderId ? [`${rtPrefix()}-order-${orderId}`] : [])];
+  await Promise.all(chans.map((ch) => fetch(`${ablyHost()}/channels/${encodeURIComponent(ch)}/messages`, { method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body: JSON.stringify({ name: "changed", data: String(v) }), signal: AbortSignal.timeout(2500) })
+    .then((r) => { if (!r.ok) console.error("ably publish", r.status); }).catch((e) => console.error("ably publish", e.message))));
+  return v;
+}
+/* a short-lived Ably token that can only LISTEN on one channel */
+async function rtToken(channel, ttlMs) {
+  const auth = ablyAuth(), key = env("ABLY_API_KEY") || ""; if (!auth) return { mode: "poll" };
+  try {
+    const keyName = key.split(":")[0];
+    const r = await fetch(`${ablyHost()}/keys/${encodeURIComponent(keyName)}/requestToken`, { method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body: JSON.stringify({ keyName, ttl: ttlMs, capability: JSON.stringify({ [channel]: ["subscribe"] }), timestamp: Date.now() }), signal: AbortSignal.timeout(4000) });
+    if (!r.ok) { console.error("ably token", r.status); return { mode: "poll", retry: r.status >= 500 || r.status === 429 }; }
+    const t = await r.json();
+    return { mode: "ably", url: `${ablyHost()}/sse`, channel, token: t.token, expires: t.expires };
+  } catch (e) { console.error("ably token", e.message); return { mode: "poll", retry: true }; } /* Ably unreachable for now: screens check instead and try again later */
+}
 async function nextNumber(day) {
   const st = orders(), key = `count/${day}`;
   for (let i = 0; i < 6; i++) {
@@ -280,6 +308,7 @@ async function createOrder(req, counter = false) {
     ...(counter ? { src: "counter" } : {}),
   };
   await orders().setJSON(`${day}/${uuid}`, order);
+  await changed(day, order.id);
   return json(order, 201);
 }
 
@@ -509,6 +538,7 @@ export default async (req) => {
         d.list.push({ id: randomUUID().slice(0, 8), at: now, table, type, note: str(b.note, 80), done: false });
         if (d.list.length > 400) d.list = d.list.slice(-400);
       }, { list: [] });
+      await changed(day);
       return json({ ok: true }, 201);
     }
 
@@ -521,6 +551,7 @@ export default async (req) => {
       if (!parts[2] && method === "GET") {
         return json(publicView(o));
       }
+      if (parts[2] === "rt" && method === "GET") return json(o.status === "done" || o.status === "cancelled" ? { mode: "poll" } : await rtToken(`${rtPrefix()}-order-${o.id}`, 3 * 3600e3));
       if (parts[2] === "feedback" && method === "POST") {
         if (o.status !== "done" || o.rating) return bad("not_allowed");
         const b = await req.json().catch(() => ({}));
@@ -539,6 +570,7 @@ export default async (req) => {
         o.payRef = ref;
         o.updated = Date.now();
         await st.setJSON(key, o);
+        await changed(key.slice(0, 10), o.id);
         return json(publicView(o));
       }
     }
@@ -556,6 +588,7 @@ export default async (req) => {
       if (role !== "owner") {
         const p1 = parts[1], allowed =
           (p1 === "orders" && (method === "GET" || method === "PATCH")) ||
+          ((p1 === "rt" || p1 === "orders-ver") && method === "GET") ||
           (role === "cashier" && p1 === "orders" && !parts[2] && method === "POST") ||
           (role === "cashier" && (p1 === "cash" || p1 === "declare")) ||
           (p1 === "requests" && method === "PATCH") ||
@@ -581,6 +614,13 @@ export default async (req) => {
       }
 
       if (parts[1] === "orders" && !parts[2] && method === "POST") return await createOrder(req, true); /* order taken at the counter */
+      /* live updates: listen-only token for staff screens, and the cheap "has anything changed?" check */
+      if (parts[1] === "rt" && method === "GET") return json(await rtToken(`${rtPrefix()}-orders`, 8 * 3600e3));
+      if (parts[1] === "orders-ver" && method === "GET") {
+        const q = url.searchParams.get("day") || "", day = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : manilaDay();
+        const d = await shop().get(`ver/${day}`, { type: "json" });
+        return json({ day, v: (d && d.v) || 0 });
+      }
       if (parts[1] === "orders" && !parts[2] && method === "GET") {
         const q = url.searchParams.get("day") || "";
         const day = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : manilaDay();
@@ -642,6 +682,7 @@ export default async (req) => {
         if (rewardBack) { try { await giveRewardBack(o); } catch (e) { console.error("reward", e); } }
         if (key.slice(0, 10) !== manilaDay()) await st.delete(`summary/${key.slice(0, 10)}`);
         if (stockMove < 0) await st.setJSON(key, o);
+        await changed(key.slice(0, 10), o.id);
         return json(o);
       }
 
@@ -650,6 +691,7 @@ export default async (req) => {
       if (parts[1] === "requests" && parts[2] && method === "PATCH") {
         const day = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("day") || "") ? url.searchParams.get("day") : manilaDay();
         await casJSON(shop(), `requests/${day}`, (d) => { const r = d.list.find((x) => x.id === parts[2]); if (!r) return false; r.done = true; }, { list: [] });
+        await changed(day);
         return json({ ok: true });
       }
 

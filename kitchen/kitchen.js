@@ -35,9 +35,9 @@ async function start() {
   window.KITCHEN = { role: ROLE, pass: PASS, toast, takePayment: (o, r) => takePayment(o, r), refresh: () => loadOrders(), addOrder: (o) => { if (!ORD.some((x) => x.id === o.id)) { ORD = [o, ...ORD]; if (seen) seen.add(o.id); render(seen); } }, showTab, sets: () => SET, call: (path, o = {}) => api(path, { ...o, pass: PASS }) }; document.dispatchEvent(new Event("kitchen-ready"));
   $("#day").value = DAY; $("#day").max = dayKey(Date.now());
   if (ROLE === "owner") { $("#roleLinks").hidden = false; loadPasses(); }
-  await loadState(); loop();
+  await loadState(); loop(); startLive();
   setInterval(loadState, 60000);
-  setInterval(() => { if (lastOk) $("#sync").textContent = `Live · checked ${Math.max(0, Math.round((Date.now() - lastOk) / 1000))}s ago`; }, 1000);
+  setInterval(() => { if (lastOk) $("#sync").textContent = LIVE ? liveLabel() : `Live · checked ${Math.max(0, Math.round((Date.now() - lastOk) / 1000))}s ago`; }, 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) loadOrders(); });
   addEventListener("focus", () => loadOrders());
   addEventListener("online", () => loadOrders());
@@ -55,9 +55,37 @@ $("#savePasses").onclick = async () => {
   if ([k, c].includes(PASS)) return toast("Use a different passcode from your owner passcode");
   try { const r = await api("admin/passes", { method: "PUT", pass: PASS, body }); showPass(r); $("#pcKitchen").value = ""; $("#pcCashier").value = ""; toast("Passcodes saved"); } catch (e) { toast("Could not save"); }
 };
-/* check for new orders every 3 s while the page is on screen, every 10 s in a background tab */
-let lastOk = 0, inflight = false;
-function loop() { clearTimeout(timer); loadOrders().finally(() => { timer = setTimeout(loop, document.hidden ? 10000 : 3000); }); }
+/* ---------- live updates ----------
+   Best: an Ably listen-only connection tells this screen the moment an order changes (needs ABLY_API_KEY in Netlify).
+   Always: a tiny "has anything changed?" check; the full order list is downloaded only when something changed.
+   The check runs every 3 s while open without Ably, every 60 s with Ably (just a safety net),
+   slower in a background tab or outside opening hours. */
+let PAUSED = false, lastOk = 0, inflight = false, VER = -1, LIVE = false, ES = null, RT = null, rtWait = 2000, bounce = 0;
+const inHours = () => { const s = UT.menu && UT.menu.shop; if (!s) return true; const n = UT.mnl(); return n >= s.openMinutes - 45 && n < s.closeMinutes + 90; };
+const nextDelay = () => LIVE ? 60000 : document.hidden ? 20000 : inHours() ? 3000 : 30000;
+async function check() {
+  if (PAUSED) return;
+  try {
+    const r = await api(`admin/orders-ver?day=${encodeURIComponent(DAY)}`, { pass: PASS });
+    if (r.v !== VER || !lastOk) { await loadOrders(); VER = r.v; } else { lastOk = Date.now(); $("#sync").textContent = liveLabel(); }
+  } catch (e) { if (e.status === 402) PAUSED = true; else if (e.status === 401 || e.status === 403) { ss.set(""); location.reload(); } else await loadOrders(); }
+}
+const liveLabel = () => LIVE ? "Live · instant updates" : "Live · checked just now";
+function loop() { clearTimeout(timer); check().finally(() => { timer = setTimeout(loop, nextDelay()); }); }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loop(); });
+async function startLive() {
+  if (typeof EventSource === "undefined") return;
+  try { RT = await api("admin/rt", { pass: PASS }); } catch (e) { RT = { mode: "poll", retry: true }; }
+  if (!RT || RT.mode !== "ably") { if (RT && RT.retry) { setTimeout(startLive, rtWait); rtWait = Math.min(rtWait * 2, 60000); } return; } /* no Ably set up: the cheap check does the job */
+  try { if (ES) ES.close(); } catch (e) {}
+  ES = new EventSource(`${RT.url}?v=1.2&channels=${encodeURIComponent(RT.channel)}&accessToken=${encodeURIComponent(RT.token)}`);
+  ES.onopen = () => { LIVE = true; rtWait = 2000; $("#sync").textContent = liveLabel(); };
+  ES.onmessage = () => { clearTimeout(bounce); bounce = setTimeout(() => check(), 250); }; /* several changes at once = one refresh */
+  const me = ES;
+  const drop = () => { if (ES !== me) return; LIVE = false; try { me.close(); } catch (e) {} ES = null; loop(); setTimeout(startLive, rtWait); rtWait = Math.min(rtWait * 2, 60000); }; /* fall back to checking, then reconnect with a fresh token */
+  ES.onerror = drop;
+  setTimeout(drop, Math.max(60000, (RT.expires || Date.now() + 3600e3) - Date.now() - 120000)); /* renew before the token expires */
+}
 
 /* tabs */
 const TABS = [...document.querySelectorAll("#tabs [data-tab]")].map((b) => b.dataset.tab);
@@ -106,7 +134,7 @@ async function loadOrders() {
     if (seen && isToday) { const fresh = list.filter((o) => !seen.has(o.id)); if (fresh.length) { toast(`New order #${fresh[0].no}${fresh[0].table ? " · table " + fresh[0].table : ""}`); beep(); if (window.PRINT && window.PRINT.autoSlipOk()) for (const o of fresh.slice().reverse()) await window.PRINT.slip(o); } }
     const prev = seen; seen = new Set(list.map((o) => o.id)); ORD = list;
     if (DAY === dayKey(Date.now())) renderReqs(r.requests); else renderReqs([]);
-    lastOk = Date.now(); $("#sync").textContent = "Live · checked just now"; $("#banner").innerHTML = "";
+    lastOk = Date.now(); $("#sync").textContent = liveLabel(); $("#banner").innerHTML = "";
     render(prev);
   } catch (e) {
     if (e.status === 401 || e.status === 403) { ss.set(""); location.reload(); return; }
