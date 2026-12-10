@@ -1,10 +1,11 @@
-// Uncle Tenders order API (Netlify Function + Netlify Blobs).
+// Uncle Tenders order API. Runs inside one Durable Object on Cloudflare (see worker/index.mjs),
+// storing everything through worker/store.mjs, which works like the Netlify Blobs API this was written for.
 // Customers: read menu state, place orders, check their own order, send a payment reference.
-// Owner: everything under /api/admin/* needs the OWNER_PASS environment variable (set in Netlify).
-import { getStore } from "@netlify/blobs";
+// Owner: everything under /api/admin/* needs the OWNER_PASS secret (wrangler secret put OWNER_PASS).
+import { getStore, env } from "./store.mjs";
+import { Buffer } from "node:buffer";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-
-export const config = { path: "/api/*" };
+import FILE_MENU from "../menu.json";
 
 const STATUSES = ["new", "prep", "ready", "done", "cancelled"];
 const PAYS = { counter: "Pay at counter", gcash: "GCash", maya: "Maya" };
@@ -17,7 +18,6 @@ const manilaDay = (t = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZon
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const orders = () => getStore({ name: "orders", consistency: "strong" });
 const shop = () => getStore({ name: "shop", consistency: "strong" });
-const env = (k) => globalThis.Netlify?.env?.get?.(k) ?? process.env[k];
 
 let MENU = null, MENU_AT = 0;
 // The menu edited in the kitchen page is stored in Blobs; menu.json in the repo is the starting point.
@@ -25,8 +25,7 @@ async function getMenu(req) {
   if (!MENU || Date.now() - MENU_AT > 20_000) {
     const st = getStore({ name: "shop", consistency: "strong" });
     const saved = await st.get("menu", { type: "json" });
-    let file = null;
-    try { const r = await fetch(new URL("/menu.json", req.url)); if (r.ok) file = await r.json(); } catch (e) { console.error("menu.json", e); }
+    const file = structuredClone(FILE_MENU); /* menu.json is bundled into the Worker at deploy time */
     if (saved && file && (Number(file.rev) || 0) > (Number(saved.rev) || 0)) {
       /* a newer menu.json was pushed: use its items, flavors and dips, keep the owner's shop details (hours, GCash numbers, links) */
       try {
@@ -161,7 +160,7 @@ async function casJSON(store, key, fn, init) {
 }
 
 const passHash = (role, p) => createHash("sha256").update(`ut-role:${role}:${p}`).digest("hex");
-/* which passcode was used: OWNER_PASS (Netlify setting) = owner; the kitchen and cashier passcodes are set by the owner */
+/* which passcode was used: OWNER_PASS (Cloudflare secret) = owner; the kitchen and cashier passcodes are set by the owner */
 async function roleOf(req) {
   const own = ownerCheck(req);
   if (own === "setup") return "setup";
@@ -188,7 +187,7 @@ const publicView = (o) => ({ id: o.id, no: o.no, status: o.status, paid: o.paid,
 
 /* ---------- live updates ----------
    Every change to orders or table requests bumps a tiny per-day version (screens can check it cheaply)
-   and, when ABLY_API_KEY is set in Netlify, sends a "changed" signal through Ably so open screens refresh at once.
+   and, when the ABLY_API_KEY secret is set in Cloudflare, sends a "changed" signal through Ably so open screens refresh at once.
    Only the signal goes through Ably, never order details. */
 const ABLY_DEFAULT = "https://main.realtime.ably.net";
 const ablyHost = () => env("ABLY_HOST") || ABLY_DEFAULT; /* ABLY_HOST only for testing */
@@ -497,7 +496,7 @@ async function applyUsage(req, order, sign, reason) {
   await addLog(Object.entries(used).map(([ing, amt]) => ({ at, ing, delta: -sign * amt, reason })));
 }
 
-export default async (req) => {
+export async function handle(req) {
   const url = new URL(req.url);
   const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
   const method = req.method;
@@ -1127,4 +1126,4 @@ export default async (req) => {
     console.error(e);
     return bad("server", 500);
   }
-};
+}

@@ -2,7 +2,15 @@
   "name": "uncle-tenders",
   "private": true,
   "type": "module",
-  "dependencies": {
-    "@netlify/blobs": "^11.1.12"
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "logs": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  },
+  "allowScripts": {
+    "workerd@1.20261207.1": true
   }
 }

@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "uncle-tenders",
+  "account_id": "a843c1fd3ca39aa76657d8ce72bd85bf",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // The site files are in the repo root. .assetsignore keeps the Worker code, Netlify leftovers,
+  // node_modules and the "Claude outputs" spreadsheets from being published.
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    // Only the API runs code; every other request is a plain file served by Cloudflare (free, doesn't count toward Worker requests).
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Orders, settings, stock, staff, photos: one SQLite-backed Durable Object (works on the Workers Free plan).
+  "durable_objects": {
+    "bindings": [{ "name": "SHOP", "class_name": "Shop" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Shop"] }],
+
+  "observability": { "enabled": true },
+
+  // Secrets (not in this file): wrangler secret put OWNER_PASS
+  // Optional live updates: wrangler secret put ABLY_API_KEY
+  "vars": {}
+}

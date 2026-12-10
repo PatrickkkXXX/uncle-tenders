@@ -24,7 +24,7 @@ $("#gateForm").onsubmit = async (e) => {
   const b = $("#unlock"); b.disabled = true; b.textContent = "Checking…";
   const label = b.dataset.label || b.textContent; b.dataset.label = label;
   const r = await login(p); b.disabled = false; b.textContent = label;
-  const msg = { bad: "That passcode didn't match", wrongpage: "That passcode is for a different page.", setup: "The passcode isn't set up yet. Add OWNER_PASS in Netlify (see README).", down: "Can't reach the server. Check the connection." }[r];
+  const msg = { bad: "That passcode didn't match", wrongpage: "That passcode is for a different page.", setup: "The passcode isn't set up yet. Add the OWNER_PASS secret in Cloudflare (see README).", down: "Can't reach the server. Check the connection." }[r];
   $("#passErr").textContent = msg || ""; $("#f-pass").classList.toggle("bad", r !== "ok");
   if (r === "ok") { PASS = p; ss.set(p); start(); }
 };
@@ -56,7 +56,7 @@ $("#savePasses").onclick = async () => {
   try { const r = await api("admin/passes", { method: "PUT", pass: PASS, body }); showPass(r); $("#pcKitchen").value = ""; $("#pcCashier").value = ""; toast("Passcodes saved"); } catch (e) { toast("Could not save"); }
 };
 /* ---------- live updates ----------
-   Best: an Ably listen-only connection tells this screen the moment an order changes (needs ABLY_API_KEY in Netlify).
+   Best: an Ably listen-only connection tells this screen the moment an order changes (needs the ABLY_API_KEY secret in Cloudflare).
    Always: a tiny "has anything changed?" check; the full order list is downloaded only when something changed.
    The check runs every 3 s while open without Ably, every 60 s with Ably (just a safety net),
    slower in a background tab or outside opening hours. */

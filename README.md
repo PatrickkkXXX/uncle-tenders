@@ -9,12 +9,23 @@ Staff see orders live on a separate kitchen page that needs a passcode.
 | `/` | Customers | The menu. Opened from the table QR code, e.g. `/#table-5`. |
 | `/kitchen/` | Staff only | Passcode protected, not linked from the menu. Tabs: Orders (live orders + table requests), Sales (revenue, profit, peak hours, closing), Customers (regulars, first-timers, lapsed, stamp cards), Expenses (costs, bills to pay), Stock, Settings (promo banner, wait time, stamp card rules, QR codes, sold out, photos). |
 
-## One-time setup on Netlify
-1. Netlify → your site → **Site configuration → Environment variables → Add a variable**.
-2. Key: `OWNER_PASS`. Value: the kitchen passcode (use something long, not 1234). Save.
-3. **Deploys → Trigger deploy → Deploy site** so the new passcode is used.
+## Hosting (Cloudflare Workers)
+The site runs on Cloudflare as one Worker called `uncle-tenders` (account "Pr7531727@gmail.com's Account").
+- Pages, scripts, images and `menu.json` are served straight from Cloudflare as static files.
+- Everything under `/api/` runs `worker/index.mjs`, which hands it to one Durable Object. Orders, settings, stock, staff, cash and uploaded photos live in that object's built-in SQLite database: every screen sees each save straight away, and two screens saving at once can't overwrite each other.
+- Settings are in `wrangler.jsonc`. `.assetsignore` lists the files that must never be published (Worker code, spreadsheets, node_modules).
 
-Orders, settings and uploaded photos are stored in Netlify Blobs (built into Netlify, nothing else to sign up for).
+### Passcode (one-time setup)
+The owner passcode is a Cloudflare secret, not a file:
+```
+npx wrangler secret put OWNER_PASS
+```
+Type the passcode when asked (use something long, not 1234). It takes effect immediately; no redeploy needed. To change it later, run the same command again.
+
+Optional live updates through Ably: `npx wrangler secret put ABLY_API_KEY`. Without it, screens check for changes every few seconds.
+
+### Free plan limits
+The Workers Free plan allows 100,000 API requests a day (pages and images don't count). Each open kitchen/owner/cashier screen checks for new orders every 3 seconds, about 1,200 requests an hour per screen. Three screens open for 13 hours is roughly 47,000 a day, plus customers. If you ever see "429" errors on a busy day, either set up Ably (above) or switch to Workers Paid ($5/month, 10 million requests).
 
 ## Changing the menu
 Use the **Menu** tab on the kitchen page (prices, items, flavors, dips, categories, hours, GCash/Maya numbers). Once you save there, the saved menu is used and `menu.json` is only the starting point.
@@ -24,14 +35,21 @@ Originally everything was in `menu.json`: prices, item names, flavors, dips, ope
 ## Updating the site
 1. Change files in this folder (or let Claude save them here).
 2. GitHub Desktop → write a short summary → **Commit to main** → **Push origin**.
-3. Netlify redeploys automatically in about a minute.
+3. Publish: in this folder run `npm run deploy` (it takes about 20 seconds). Or connect the GitHub repo once in Cloudflare (**Workers & Pages → uncle-tenders → Settings → Builds → Connect**) and every push to main deploys by itself.
+
+To try changes on your computer first: `npm install` once, then `npm run dev` and open http://localhost:8787 (it uses a separate local copy of the data, never the real orders). Put a test passcode in a `.dev.vars` file as `OWNER_PASS=...`; that file is never uploaded.
+
+Live error logs: `npm run logs`.
 
 ## Files
 - `index.html`, `app.js` — customer menu
 - `kitchen/index.html`, `kitchen/*.js` — staff kitchen page (orders, sales, customers, expenses, stock)
 - `common.js` — shared drawings and helpers
 - `menu.json` — the menu and shop settings
-- `netlify/functions/api.mjs` — order storage and passcode check
+- `worker/api.mjs` — the API: orders, passcode check, sales, stock, staff, cash
+- `worker/store.mjs` — where the API saves data (the Durable Object's SQLite database)
+- `worker/index.mjs` — Cloudflare entry point: sends `/api/*` to the API, everything else is a static file
+- `wrangler.jsonc`, `_headers`, `.assetsignore` — Cloudflare settings, response headers, files kept private
 - `img/` — food photos; `qr.js` — QR code maker (MIT licence, Kazuhiko Arase)
 
 ## Receipt details

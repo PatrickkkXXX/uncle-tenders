@@ -1,0 +1,25 @@
+# Response headers for the website files (same rules the site had on Netlify).
+# API responses get their headers in worker/index.mjs and worker/api.mjs.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+
+# Staff pages: out of search engines and never cached.
+/kitchen/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+
+/owner/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+
+/cashier/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+
+/menu.json
+  Cache-Control: no-cache

@@ -1,4 +1,4 @@
-/* Customer menu. Talks to /api (Netlify Function). Menu data comes from /menu.json. */
+/* Customer menu. Talks to /api (Cloudflare Worker, see worker/). Menu data comes from /menu.json. */
 (async () => {
 const { esc, peso, pic, api, fmt, mnl, dayKey } = UT;
 const $ = (s) => document.querySelector(s);

@@ -1,0 +1,21 @@
+# Files in this folder that must NOT be published as part of the website.
+.git
+.gitignore
+.assetsignore
+.nojekyll
+.wrangler
+.netlify
+.dev.vars*
+.env*
+node_modules
+worker
+netlify
+netlify.toml
+scripts
+Claude outputs
+package.json
+package-lock.json
+wrangler.jsonc
+wrangler.toml
+README.md
+*.md
