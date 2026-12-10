@@ -56,13 +56,13 @@ $("#savePasses").onclick = async () => {
   try { const r = await api("admin/passes", { method: "PUT", pass: PASS, body }); showPass(r); $("#pcKitchen").value = ""; $("#pcCashier").value = ""; toast("Passcodes saved"); } catch (e) { toast("Could not save"); }
 };
 /* ---------- live updates ----------
-   Best: an Ably listen-only connection tells this screen the moment an order changes (needs the ABLY_API_KEY secret in Cloudflare).
-   Always: a tiny "has anything changed?" check; the full order list is downloaded only when something changed.
-   The check runs every 3 s while open without Ably, every 60 s with Ably (just a safety net),
-   slower in a background tab or outside opening hours. */
-let PAUSED = false, lastOk = 0, inflight = false, VER = -1, LIVE = false, ES = null, RT = null, rtWait = 2000, bounce = 0;
+   The screen keeps a live line (WebSocket) open to the server. When an order or table request is added or changed,
+   the server sends a tiny signal and only then is the order list downloaded again. No checking every few seconds.
+   If the line drops (Wi-Fi blip, server update), the screen falls back to a quick "has anything changed?" check
+   every few seconds until the line is back, so no order is ever missed. While live, that check runs only every 5 min as a safety net. */
+let PAUSED = false, lastOk = 0, inflight = false, VER = -1, LIVE = false, WS = null, RT = null, rtWait = 2000, bounce = 0, hb = 0, pongAt = 0;
 const inHours = () => { const s = UT.menu && UT.menu.shop; if (!s) return true; const n = UT.mnl(); return n >= s.openMinutes - 45 && n < s.closeMinutes + 90; };
-const nextDelay = () => LIVE ? 60000 : document.hidden ? 20000 : inHours() ? 3000 : 30000;
+const nextDelay = () => LIVE ? 300000 : document.hidden ? 20000 : inHours() ? 3000 : 30000;
 async function check() {
   if (PAUSED) return;
   try {
@@ -74,18 +74,29 @@ const liveLabel = () => LIVE ? "Live · instant updates" : "Live · checked just
 function loop() { clearTimeout(timer); check().finally(() => { timer = setTimeout(loop, nextDelay()); }); }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) loop(); });
 async function startLive() {
-  if (typeof EventSource === "undefined") return;
-  try { RT = await api("admin/rt", { pass: PASS }); } catch (e) { RT = { mode: "poll", retry: true }; }
-  if (!RT || RT.mode !== "ably") { if (RT && RT.retry) { setTimeout(startLive, rtWait); rtWait = Math.min(rtWait * 2, 60000); } return; } /* no Ably set up: the cheap check does the job */
-  try { if (ES) ES.close(); } catch (e) {}
-  ES = new EventSource(`${RT.url}?v=1.2&channels=${encodeURIComponent(RT.channel)}&accessToken=${encodeURIComponent(RT.token)}`);
-  ES.onopen = () => { LIVE = true; rtWait = 2000; $("#sync").textContent = liveLabel(); };
-  ES.onmessage = () => { clearTimeout(bounce); bounce = setTimeout(() => check(), 250); }; /* several changes at once = one refresh */
-  const me = ES;
-  const drop = () => { if (ES !== me) return; LIVE = false; try { me.close(); } catch (e) {} ES = null; loop(); setTimeout(startLive, rtWait); rtWait = Math.min(rtWait * 2, 60000); }; /* fall back to checking, then reconnect with a fresh token */
-  ES.onerror = drop;
-  setTimeout(drop, Math.max(60000, (RT.expires || Date.now() + 3600e3) - Date.now() - 120000)); /* renew before the token expires */
+  if (typeof WebSocket === "undefined") return; /* very old browser: the regular check does the job */
+  try { RT = await api("admin/rt", { pass: PASS }); } catch (e) { RT = null; }
+  if (!RT || RT.mode !== "ws") { setTimeout(startLive, rtWait); rtWait = Math.min(rtWait * 2, 60000); return; }
+  try { if (WS) WS.close(); } catch (e) {}
+  const me = (WS = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${RT.url}`));
+  const drop = () => { /* fall back to checking right away, then reconnect */
+    if (WS !== me) return; WS = null; LIVE = false; clearInterval(hb);
+    try { me.close(); } catch (e) {}
+    loop(); setTimeout(startLive, rtWait); rtWait = Math.min(rtWait * 2, 60000);
+  };
+  me.onopen = () => {
+    LIVE = true; rtWait = 2000; pongAt = Date.now(); $("#sync").textContent = liveLabel();
+    loop(); /* catch up on anything that changed while the line was down */
+    clearInterval(hb); hb = setInterval(() => { if (Date.now() - pongAt > 60000) return drop(); try { me.send("ping"); } catch (e) { drop(); } }, 25000); /* is the line still alive? */
+  };
+  me.onmessage = (ev) => {
+    if (ev.data === "pong") { pongAt = Date.now(); return; }
+    let m = null; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m && m.type === "changed" && m.day === DAY) { clearTimeout(bounce); bounce = setTimeout(() => check(), 200); } /* several changes at once = one refresh */
+  };
+  me.onclose = drop; me.onerror = drop;
 }
+addEventListener("online", () => { if (!WS && PASS) startLive(); });
 
 /* tabs */
 const TABS = [...document.querySelectorAll("#tabs [data-tab]")].map((b) => b.dataset.tab);

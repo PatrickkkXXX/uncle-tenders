@@ -193,9 +193,29 @@ const ABLY_DEFAULT = "https://main.realtime.ably.net";
 const ablyHost = () => env("ABLY_HOST") || ABLY_DEFAULT; /* ABLY_HOST only for testing */
 const rtPrefix = () => (env("ABLY_CHANNEL_PREFIX") || "ut").replace(/[^\w-]/g, "").slice(0, 20) || "ut";
 const ablyAuth = () => { const k = env("ABLY_API_KEY") || ""; return /^[\w-]+\.[\w-]+:\S+$/.test(k) ? "Basic " + Buffer.from(k).toString("base64") : ""; };
+/* Staff screens (owner, cashier, kitchen) keep a WebSocket open to the Durable Object (worker/index.mjs).
+   Each change pushes a tiny {day, v} signal to all of them, so they reload the order list only when something changed. */
+let NOTIFY = () => {};
+export const onChange = (fn) => { NOTIFY = fn; };
+const live = () => getStore({ name: "live" });
+/* one-time ticket (60 s) so a screen that passed the passcode check can open the WebSocket */
+async function staffTicket(role) {
+  const st = live(), now = Date.now(), t = randomUUID().replace(/-/g, "");
+  for (const { key } of (await st.list({ prefix: "t/" })).blobs) { const x = await st.get(key, { type: "json" }); if (!x || x.exp < now) await st.delete(key); }
+  await st.setJSON(`t/${t}`, { role, exp: now + 60_000 });
+  return { mode: "ws", url: `/api/live?t=${t}` };
+}
+export async function useTicket(t) {
+  if (!/^[0-9a-f]{32}$/.test(t || "")) return null;
+  const st = live(), x = await st.get(`t/${t}`, { type: "json" });
+  if (!x) return null;
+  await st.delete(`t/${t}`);
+  return x.exp >= Date.now() ? x.role : null;
+}
 async function changed(day, orderId) {
   const v = Date.now();
   try { await shop().setJSON(`ver/${day}`, { v }); } catch (e) { console.error("ver", e); }
+  try { NOTIFY({ day, v }); } catch (e) { console.error("notify", e); }
   const auth = ablyAuth(); if (!auth) return v;
   const chans = [`${rtPrefix()}-orders`, ...(orderId ? [`${rtPrefix()}-order-${orderId}`] : [])];
   await Promise.all(chans.map((ch) => fetch(`${ablyHost()}/channels/${encodeURIComponent(ch)}/messages`, { method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body: JSON.stringify({ name: "changed", data: String(v) }), signal: AbortSignal.timeout(2500) })
@@ -614,7 +634,7 @@ export async function handle(req) {
 
       if (parts[1] === "orders" && !parts[2] && method === "POST") return await createOrder(req, true); /* order taken at the counter */
       /* live updates: listen-only token for staff screens, and the cheap "has anything changed?" check */
-      if (parts[1] === "rt" && method === "GET") return json(await rtToken(`${rtPrefix()}-orders`, 8 * 3600e3));
+      if (parts[1] === "rt" && method === "GET") return json(await staffTicket(role));
       if (parts[1] === "orders-ver" && method === "GET") {
         const q = url.searchParams.get("day") || "", day = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : manilaDay();
         const d = await shop().get(`ver/${day}`, { type: "json" });

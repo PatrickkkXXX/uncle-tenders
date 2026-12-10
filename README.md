@@ -22,10 +22,11 @@ npx wrangler secret put OWNER_PASS
 ```
 Type the passcode when asked (use something long, not 1234). It takes effect immediately; no redeploy needed. To change it later, run the same command again.
 
-Optional live updates through Ably: `npx wrangler secret put ABLY_API_KEY`. Without it, screens check for changes every few seconds.
+### Live order updates
+The owner, cashier and kitchen screens keep a live line (WebSocket) open to the server. When an order or table request is added or changed, every open screen gets a signal and reloads its order list right then; nothing is downloaded while nothing happens. The top of the screen shows **Live · instant updates**. If the line drops (Wi-Fi blip, a new deploy), the screen checks every few seconds until the line reconnects by itself, so no order is missed. No Ably or other account is needed.
 
 ### Free plan limits
-The Workers Free plan allows 100,000 API requests a day (pages and images don't count). Each open kitchen/owner/cashier screen checks for new orders every 3 seconds, about 1,200 requests an hour per screen. Three screens open for 13 hours is roughly 47,000 a day, plus customers. If you ever see "429" errors on a busy day, either set up Ably (above) or switch to Workers Paid ($5/month, 10 million requests).
+The Workers Free plan allows 100,000 API requests a day (pages and images don't count). Staff screens now use very few: one request per order change, not one every 3 seconds. Customers tracking their order on their phone still check every 5 seconds while the tracking screen is open.
 
 ## Changing the menu
 Use the **Menu** tab on the kitchen page (prices, items, flavors, dips, categories, hours, GCash/Maya numbers). Once you save there, the saved menu is used and `menu.json` is only the starting point.
