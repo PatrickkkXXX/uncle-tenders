@@ -1,4 +1,4 @@
-
+﻿
 
 /* VOICE loud, hungry, fast: a takeout counter that also runs the kitchen
    IDEA the red takeout box, the paper order ticket, and the ticket rail behind the counter
@@ -55,7 +55,7 @@ button{cursor:pointer}
 .sticker b{display:block;font-family:"Archivo Black",sans-serif;font-size:28px;font-weight:400}
 .ticker{background:var(--gold);color:#2a1700;overflow:hidden;white-space:nowrap;font-weight:800;border-block:3px solid #2a1700}
 .ticker div{display:inline-flex;gap:36px;padding:10px 0;animation:tick 36s linear infinite}
-.ticker span::before{content:"●";margin-right:36px;color:var(--red)}
+.ticker span::before{content:"â—";margin-right:36px;color:var(--red)}
 @keyframes tick{to{transform:translateX(-50%)}}
 @media(prefers-reduced-motion:reduce){.ticker div{animation:none}.cartbtn.bump{animation:none}}
 .closedbar{background:#2a1700;color:#ffe9b0;text-align:center;padding:10px 16px;font-weight:700}
@@ -533,3 +533,9 @@ body[data-role=kitchen] .ohead h1{color:#fff}
 .hrow .hraf{color:var(--ink);font-size:15px;letter-spacing:.03em}
 .hbtns{display:flex;gap:8px;flex-wrap:wrap}
 .hbtns .btn{min-height:42px}
+
+/* add-on orders (#012-2) and possible double orders */
+.kaddon{display:block;margin:4px 0;font-weight:800;color:#8a4b00;background:#fff1d6;border-radius:8px;padding:3px 8px;width:fit-content}
+.kfam{margin:4px 0;font-weight:800;color:#231511;font-size:14px}
+.kt .kno{white-space:nowrap}
+.ksame{margin:4px 0;font-weight:800;color:#a3170f;font-size:14px}

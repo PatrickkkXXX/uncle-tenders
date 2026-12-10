@@ -85,6 +85,10 @@ document.addEventListener("input", (e) => { if (e.target.id === "posQ") { Q = e.
 
 async function send(charge) {
   if (!CART.length || busy) return;
+  /* a name is needed so the counter can call it out when the order is ready */
+  const nf = document.getElementById("posNameF"), nm = $("#posName").value.trim();
+  if (nf) nf.classList.toggle("bad", !nm);
+  if (!nm) { K.toast("Type the customer's name first"); $("#posName").focus(); return; }
   const t = total();
   let r = null;
   /* payment first: if the cashier cancels, nothing is sent to the kitchen */
@@ -100,7 +104,7 @@ async function send(charge) {
     $("#posDone").innerHTML = `<b>#${esc(o.no)}</b> ${charge ? "paid and sent to the kitchen" : "sent to the kitchen, not paid yet"}`; $("#posDone").hidden = false;
     clearTimeout(send.t); send.t = setTimeout(() => ($("#posDone").hidden = true), 8000);
   } catch (e) {
-    const why = { sold_out: "Something just sold out. Check the order.", flavors: "Pick the flavors again for one of the items.", dips: "Pick the dips again for one of the items.", phone: "Check the mobile number (09XX XXX XXXX).", qty: "Check the quantities." }[e.code];
+    const why = { sold_out: "Something just sold out. Check the order.", flavors: "Pick the flavors again for one of the items.", dips: "Pick the dips again for one of the items.", phone: "Check the mobile number (09XX XXX XXXX).", qty: "Check the quantities.", name: "Type the customer's name first." }[e.code];
     K.toast(why || (charge ? "Could not send the order. Nothing was charged, try again." : "Could not send the order. Try again."));
   } finally { busy = false; draw(); }
 }

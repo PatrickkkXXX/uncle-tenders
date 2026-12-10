@@ -187,7 +187,7 @@ const keyFor = (id) => {
   const m = /^(\d{4}-\d{2}-\d{2})_([0-9a-f-]{36})$/.exec(id || "");
   return m ? `${m[1]}/${m[2]}` : null;
 };
-const publicView = (o) => ({ id: o.id, no: o.no, status: o.status, paid: o.paid, payRef: o.payRef || "", pay: o.pay, total: o.total, discount: o.discount || 0, stamped: !!o.stamped, rated: !!o.rating, hold: !!o.hold && o.status !== "cancelled", expired: !!o.expired, holdUntil: o.hold ? o.at + HOLD_MIN * 60000 : 0 });
+const publicView = (o) => ({ id: o.id, no: o.no, status: o.status, paid: o.paid, payRef: o.payRef || "", pay: o.pay, total: o.total, discount: o.discount || 0, stamped: !!o.stamped, rated: !!o.rating, hold: !!o.hold && o.status !== "cancelled", expired: !!o.expired, holdUntil: o.hold ? o.at + HOLD_MIN * 60000 : 0, parentNo: o.parentNo || "" });
 /* a website pick-up order nobody paid for: cancelled once HOLD_MIN minutes pass without a reference number */
 async function expireHeld(o, key) {
   if (!o || !o.hold || o.payRef || o.paid || o.status !== "new" || Date.now() - o.at < HOLD_MIN * 60000) return false;
@@ -256,23 +256,32 @@ async function nextNumber(day) {
   return 900 + Math.floor(Math.random() * 99);
 }
 
-async function createOrder(req, counter = false) {
+/* Add-on: a customer adds items to an order that's still open. It becomes its own small order (#012-2, #012-3 …)
+   with its own payment, linked to the first one, so the kitchen gets a separate ticket and the cashier sees the whole bill. */
+const OPEN = ["new", "prep", "ready"];
+async function createOrder(req, counter = false, parentKey = null) {
   const settings = await getSettings();
   if (!settings.accepting && !counter) return bad("closed", 409); /* the cashier can still take counter orders when online ordering is paused */
   const b = await req.json().catch(() => null);
   if (!b) return bad("bad_request");
+  let parent = null;
+  if (parentKey) {
+    parent = await orders().get(parentKey, { type: "json" });
+    if (!parent || parent.parent) return bad("not_found", 404);
+    if (!OPEN.includes(parent.status)) return bad("not_open", 409);
+  }
   const menu = await getMenu(req);
   const items = Object.fromEntries(menu.items.map((i) => [i.id, i]));
   const allDips = menu.dips.map((d) => d[0]);
   const outs = await stockOuts(menu);
 
-  const mode = b.mode === "takeout" ? "takeout" : "dine";
-  const table = str(b.table, 6).replace(/[^\w-]/g, "");
-  const name = str(b.name, 40) || (counter ? "Walk-in" : "");
-  if (mode === "dine" && settings.tables && !table && !counter) return bad("table"); /* only when table numbers are switched on */
+  const mode = parent ? parent.mode : b.mode === "takeout" ? "takeout" : "dine";
+  const table = parent ? parent.table || "" : str(b.table, 6).replace(/[^\w-]/g, "");
+  const name = parent ? parent.name : str(b.name, 40); /* a real name is needed so staff can call it out, also at the counter */
+  if (!parent && mode === "dine" && settings.tables && !table && !counter) return bad("table"); /* only when table numbers are switched on */
   if (!name) return bad("name");
-  const phone = str(b.phone, 20);
-  if (phone && !/^(\+?63|0)9\d{9}$/.test(phone.replace(/[\s-]/g, ""))) return bad("phone");
+  const phone = parent ? parent.phone || "" : str(b.phone, 20);
+  if (!parent && phone && !/^(\+?63|0)9\d{9}$/.test(phone.replace(/[\s-]/g, ""))) return bad("phone");
   const pay = PAYS[b.pay] ? b.pay : null;
   if (!pay) return bad("pay");
   const online = !counter && mode === "takeout"; /* website pick-up: pay online first */
@@ -322,7 +331,7 @@ async function createOrder(req, counter = false) {
   // Stamp-card reward: reserve it now, give it back if the order is cancelled.
   let discount = 0;
   const cphone = normPhone(phone);
-  if (b.useReward) {
+  if (b.useReward && !parent) {
     const rw = settings.rewards;
     if (!rw.on || !cphone) return bad("no_reward");
     const r = await casJSON(shop(), "customers", (d) => { const c = d.map[cphone]; if (!c || c.rewards < 1) return false; c.rewards--; c.redeemed = (c.redeemed || 0) + 1; }, { map: {} });
@@ -331,16 +340,33 @@ async function createOrder(req, counter = false) {
   }
   const subtotal = total;
   total = subtotal - discount;
-  const day = manilaDay();
+  const day = parent ? parentKey.slice(0, 10) : manilaDay();
   const uuid = randomUUID();
   const id = `${day}_${uuid}`;
-  const n = await nextNumber(day);
+  let no, sameAs = [];
+  if (parent) {
+    /* reserve the add-on's place on the first order (safe if two add-ons arrive at once) */
+    const r = await casJSON(orders(), parentKey, (d) => { if (!d || !OPEN.includes(d.status)) return false; d.addons = [...(d.addons || []), id]; d.updated = Date.now(); });
+    if (r.skipped) return bad("not_open", 409);
+    no = `${parent.no}-${r.data.addons.length + 1}`;
+  } else {
+    no = String(await nextNumber(day)).padStart(3, "0");
+    /* the same customer already has an open order today: flag it so the cashier can check it isn't a double order */
+    const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+    for (const x of await listDay(day)) {
+      if (x.parent || !OPEN.includes(x.status) || x.id === id) continue;
+      if (cphone && normPhone(x.phone) === cphone) sameAs.push({ no: x.no, by: "phone" });
+      else if (norm(x.name) && norm(x.name) === norm(name)) sameAs.push({ no: x.no, by: "name" });
+    }
+  }
   const order = {
-    id, no: String(n).padStart(3, "0"), at: Date.now(), status: "new", paid: false, payRef: "",
+    id, no, at: Date.now(), status: "new", paid: false, payRef: "",
     mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table: mode === "dine" ? table : "",
-    when: mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : counter ? "Counter" : `Pick up ${time}`, name, phone, pay, payL: PAYS[pay], note, lines, subtotal, discount, total,
+    when: parent ? parent.when : mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : counter ? "Counter" : `Pick up ${time}`, name, phone, pay, payL: PAYS[pay], note, lines, subtotal, discount, total,
     ...(counter ? { src: "counter" } : {}),
     ...(online ? { online: true, hold: true } : {}),
+    ...(parent ? { parent: parent.id, parentNo: parent.no } : {}),
+    ...(sameAs.length ? { sameAs: sameAs.slice(0, 5) } : {}),
   };
   await orders().setJSON(`${day}/${uuid}`, order);
   await changed(day, order.id);
@@ -357,7 +383,7 @@ async function customerApply(o, sign, rw) {
   await casJSON(shop(), "customers", (d) => {
     const c = d.map[p] || (d.map[p] = { phone: p, name: o.name, first: o.at, last: o.at, orders: 0, spent: 0, items: {}, stamps: 0, rewards: 0, redeemed: 0 });
     if (sign > 0) { c.name = o.name; c.first = Math.min(c.first || o.at, o.at); c.last = Math.max(c.last || 0, o.at); }
-    c.orders = Math.max(0, c.orders + sign);
+    if (!o.parent) c.orders = Math.max(0, c.orders + sign);
     c.spent = Math.max(0, Math.round((c.spent + sign * o.total) * 100) / 100);
     for (const l of o.lines || []) c.items[l.id] = Math.max(0, (c.items[l.id] || 0) + sign * l.qty);
     if (o.stamped) {
@@ -387,7 +413,8 @@ function summarize(list) {
   for (const o of list) {
     if (o.status === "cancelled") { s.cancelled++; continue; }
     if (o.hold) { s.held = (s.held || 0) + 1; continue; } /* not a sale until the payment is confirmed */
-    s.orders++; s.sales += o.total; s.discount += o.discount || 0;
+    if (!o.parent) s.orders++; /* an add-on is part of the first order, not a new one */
+    s.sales += o.total; s.discount += o.discount || 0;
     if (o.sp) { s.sp = s.sp || { n: 0, disc: 0, vatEx: 0 }; s.sp.n++; s.sp.disc += o.sp.disc; s.sp.vatEx += o.sp.vatEx; }
     const p = s.pay[o.pay] || (s.pay[o.pay] = pay()); p.n++; p.s += o.total; if (o.paid) p.paid += o.total; else s.unpaid += o.total;
     if (o.paid) { const v = o.paidVia || (o.pay === "counter" ? "cash" : o.pay); s.via = s.via || {}; s.via[v] = (s.via[v] || 0) + o.total; }
@@ -590,8 +617,19 @@ export async function handle(req) {
       if (!o) return bad("not_found", 404);
       if (await expireHeld(o, key)) await changed(key.slice(0, 10), o.id);
       if (!parts[2] && method === "GET") {
-        return json(publicView(o));
+        const v = publicView(o);
+        if (o.addons && o.addons.length) {
+          v.addons = [];
+          for (const aid of o.addons) {
+            const ak = keyFor(aid), a = ak && (await st.get(ak, { type: "json" }));
+            if (!a) continue;
+            if (await expireHeld(a, ak)) await changed(ak.slice(0, 10), a.id);
+            v.addons.push({ ...publicView(a), lines: (a.lines || []).map((l) => ({ qty: l.qty, n: l.n, t: l.t, o: l.o })) });
+          }
+        }
+        return json(v);
       }
+      if (parts[2] === "addon" && method === "POST") return await createOrder(req, false, key);
       if (parts[2] === "rt" && method === "GET") return json(o.status === "done" || o.status === "cancelled" ? { mode: "poll" } : await rtToken(`${rtPrefix()}-order-${o.id}`, 3 * 3600e3));
       if (parts[2] === "feedback" && method === "POST") {
         if (o.status !== "done" || o.rating) return bad("not_allowed");
@@ -608,6 +646,16 @@ export async function handle(req) {
         const b = await req.json().catch(() => ({}));
         const ref = str(b.ref, 40);
         if (ref.length < 4) return bad("bad_ref");
+        /* one reference number = one payment: refuse a reference already used on another order (an old or copied receipt) */
+        const normRef = ref.toUpperCase().replace(/[^A-Z0-9]/g, "");
+        if (normRef.length < 4) return bad("bad_ref");
+        let usedBy = null;
+        await casJSON(shop(), "payrefs", (d) => {
+          const prev = d.map[normRef]; if (prev && prev !== o.id) { usedBy = prev; return false; }
+          d.map[normRef] = o.id;
+          const ks = Object.keys(d.map); if (ks.length > 20000) for (const k of ks.slice(0, ks.length - 20000)) delete d.map[k];
+        }, { map: {} });
+        if (usedBy) return bad("ref_used", 409);
         o.payRef = ref;
         o.updated = Date.now();
         await st.setJSON(key, o);
@@ -717,7 +765,7 @@ export async function handle(req) {
         let stockMove = 0, rewardBack = false;
         if (["prep", "ready", "done"].includes(o.status) && !o.deducted) {
           o.deducted = true; stockMove = 1;
-          o.stamped = !!(sets.rewards.on && normPhone(o.phone) && (o.subtotal ?? o.total) >= sets.rewards.minSpend);
+          o.stamped = !!(!o.parent && sets.rewards.on && normPhone(o.phone) && (o.subtotal ?? o.total) >= sets.rewards.minSpend);
         } else if (o.status === "cancelled" && o.deducted) { o.deducted = false; stockMove = -1; }
         if (o.status === "cancelled" && o.discount && !o.rewardBack) { o.rewardBack = true; rewardBack = true; }
         await st.setJSON(key, o);

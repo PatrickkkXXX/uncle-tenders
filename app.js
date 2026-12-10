@@ -180,6 +180,10 @@ document.querySelectorAll("#appetite .chip").forEach((b) => (b.onclick = () => {
 
 /* cart, checkout, tracking */
 const HOLD_MIN = 30; /* a pick-up order without a payment reference is cancelled after this many minutes (same as the server) */
+/* "Add more to this order": while set, the cart is sent as an add-on to that order instead of a new order */
+let ADD = ls.get("add", null);
+const OPEN_ST = ["new", "prep", "ready"];
+const addBanner = () => (ADD ? `<div class="paybox" style="margin-bottom:12px"><strong>Adding to order #${esc(ADD.no)}</strong><span>Pick the extra items from the menu. They go with your first order, under the same name.</span><button class="linkb" id="addCancel" style="margin-top:6px">Cancel adding</button></div>` : "");
 let view = "cart", split = 1, ck = ls.get("ck", { name: "", phone: "", time: "ASAP", pay: "counter", note: "" }), T0 = null, poll = null, busy = false;
 function openCart() { view = "cart"; drawCart(); if (!isShown($("#drawer"))) openM($("#drawer")); }
 $("#openCart").onclick = openCart; $("#barBtn").onclick = openCart;
@@ -189,9 +193,11 @@ function slots() { const s = []; if (UT.isOpen()) s.push("ASAP"); let t = Math.c
 function drawCart() {
   const B = $("#dBody"), F = $("#dFoot"); $("#dBack").hidden = view !== "checkout";
   if (B.dataset.v !== view) { B.scrollTop = 0; B.dataset.v = view; }
+  if (ADD && (!T0 || T0.id !== ADD.id)) { ADD = null; ls.set("add", null); }
+  const wireAddCancel = () => { const c = $("#addCancel"); if (c) c.onclick = () => { ADD = null; ls.set("add", null); view = T0 && T0.id ? "track" : "cart"; drawCart(); }; };
   if (view === "cart") {
-    $("#dTitle").textContent = "Your order";
-    if (!cart.length) { B.innerHTML = `<div class="empty"><h3>Your box is empty</h3><p>Pick something from the menu.</p></div>`; F.innerHTML = `<button class="btn" data-close>Browse the menu</button>`; return; }
+    $("#dTitle").textContent = ADD ? `Add to order #${ADD.no}` : "Your order";
+    if (!cart.length) { B.innerHTML = addBanner() + `<div class="empty"><h3>Your box is empty</h3><p>Pick something from the menu.</p></div>`; F.innerHTML = `<button class="btn" data-close>Browse the menu</button>`; wireAddCancel(); return; }
     const has = (c) => cart.some((l) => byId[l.id].c === c), ups = [];
     if (!has("drinks")) ups.push("D1", count() > 3 ? "D5" : "D3"); if (!cart.some((l) => l.id === "A3")) ups.push("A3"); if (cart.some((l) => /^[RC]/.test(l.id)) && !cart.some((l) => l.id === "A5")) ups.push("A5");
     const U = ups.filter((id) => byId[id] && !isOut(id)).slice(0, 3);
@@ -199,8 +205,22 @@ function drawCart() {
       + (U.length ? `<div class="ups"><h4>Complete the meal</h4><div class="chips">${U.map((id) => `<button class="chip" data-up="${id}" data-notr>+ ${esc(byId[id].n)} · ${peso(byId[id].p)}</button>`).join("")}</div></div>` : "")
       + `<div class="split"><span>Splitting the bill?</span><div class="mini"><button data-sm aria-label="Fewer people">−</button><span>${split}</span><button data-sp aria-label="More people">+</button></div><strong class="num">${split > 1 ? peso(Math.ceil(total() / split)) + " each" : "Just me"}</strong></div>`;
     const bad = cart.some(needs) || cart.some((l) => isOut(l.id)), closed = SET.accepting === false;
-    F.innerHTML = `<div class="tot"><span>Total</span><span class="num">${peso(total())}</span></div><button class="btn" id="toCk" ${bad || closed ? "disabled" : ""}>${closed ? "Online ordering is paused. Order at the counter" : bad ? "Finish your choices first" : "Checkout"}</button>`;
+    if (ADD) { B.insertAdjacentHTML("afterbegin", addBanner()); wireAddCancel(); }
+    F.innerHTML = `<div class="tot"><span>Total</span><span class="num">${peso(total())}</span></div><button class="btn" id="toCk" ${bad || closed ? "disabled" : ""}>${closed ? "Online ordering is paused. Order at the counter" : bad ? "Finish your choices first" : ADD ? "Continue" : "Checkout"}</button>`;
     $("#toCk").onclick = () => { view = "checkout"; drawCart(); };
+    return;
+  }
+  if (view === "checkout" && ADD) {
+    /* add-on checkout: name, phone, table and pick-up time come from the first order; only payment and a note */
+    $("#dTitle").textContent = `Add to order #${ADD.no}`;
+    const PAYOPTS = [["counter", "Pay at the counter", "Cash, card or QR"], ["gcash", "GCash", "Pay now with your phone"], ["maya", "Maya", "Pay now with your phone"]].filter(([k]) => (k === "counter" ? ADD.mode === "dine" : !!(SHOP.pay[k] || {}).number));
+    if (!PAYOPTS.some(([k]) => k === ck.pay)) ck.pay = (PAYOPTS[0] || ["counter"])[0];
+    B.innerHTML = `<div class="paybox" style="margin-bottom:14px"><strong>Adding to order #${esc(ADD.no)}</strong><span>${esc(ADD.name)} · ${esc(ADD.when)}</span></div>
+    <div class="f"><label>How will you pay for the extra items?</label><div class="pays">${PAYOPTS.map(([k, t, s]) => `<label class="pay" style="${k === "counter" ? "grid-column:1/-1" : ""}"><input type="radio" name="pay" value="${k}" ${ck.pay === k ? "checked" : ""}><span>${t}<br><small style="color:var(--mute);font-weight:600">${s}</small></span></label>`).join("")}</div>${ADD.mode !== "dine" ? `<small class="hint" style="display:block;margin-top:6px">Pick-up orders are paid with GCash or Maya first. We start cooking once your payment is confirmed.</small>` : ""}</div>
+    <div class="f"><label for="cNote">Note for the kitchen</label><textarea id="cNote" maxlength="200" placeholder="Anything about the extra items…">${esc(ck.note)}</textarea></div>`;
+    B.querySelectorAll("input[name=pay]").forEach((r) => (r.onchange = () => { ck.pay = r.value; }));
+    F.innerHTML = `<div class="tot"><span>Extra to pay</span><span class="num">${peso(total())}</span></div><button class="btn" id="place">Add to order #${esc(ADD.no)} · ${peso(total())}</button>`;
+    $("#place").onclick = placeAddon;
     return;
   }
   if (view === "checkout") {
@@ -237,15 +257,52 @@ function drawCart() {
       + (t.id && L.stamped ? `<p class="statussub" style="margin:12px 0 0">You earned a stamp on your card.</p>` : t.id && SET.rewards.on && normPhone(t.phone) && (t.subtotal ?? t.total) >= SET.rewards.minSpend && st !== "cancelled" ? `<p class="statussub" style="margin:12px 0 0">You'll get a stamp once the kitchen starts your order.</p>` : "")
       + (t.id && st === "done" && !L.rated ? `<div class="rate"><strong>How was your food?</strong><div class="stars" id="stars">${[1, 2, 3, 4, 5].map((n) => `<button data-star="${n}" aria-label="${n} star${n > 1 ? "s" : ""}">★</button>`).join("")}</div><textarea id="rateC" maxlength="300" placeholder="Anything we should know? (optional)"></textarea><button class="btn" id="rateSend" style="margin-top:8px;width:100%" disabled>Send rating</button></div>` : t.id && L.rated ? `<p class="statussub" style="margin-top:12px">Thanks for rating us!</p>` : "")
       + `<div class="ticket" style="margin-top:14px"><h3>Uncle Tenders</h3><div class="tn">Order #${esc(t.no)}</div><div class="tl"><span>${esc(t.modeL)}</span><span>${esc(t.when)}</span></div><div class="tl"><span>${esc(t.name)}</span><span class="num">${esc(t.phone)}</span></div><hr>${t.lines.map((l) => `<div class="tl"><span data-notr>${l.qty}× ${esc(l.n)}</span><span class="num">${peso(l.t)}</span></div>${l.o.length ? `<p class="ts" data-notr>${l.o.map(esc).join("<br>")}</p>` : ""}`).join("")}<hr>${t.discount ? `<div class="tl"><span>Stamp card reward</span><span class="num">−${peso(t.discount)}</span></div>` : ""}<div class="tl big"><span>Total</span><span class="num">${peso(t.total)}</span></div><div class="tl"><span>Payment</span><span>${esc(t.payL)}${L.paid ? " · paid" : ""}</span></div>${t.note ? `<p class="ts" style="margin:6px 0 0">Note: ${esc(t.note)}</p>` : ""}</div>`;
-    F.innerHTML = t.id ? `<button class="btn ghost" id="addMore">Order something else</button>` : `<button class="btn" id="retry">Try sending again</button><button class="btn ghost" id="addMore">Back to menu</button>`;
+    /* add-ons: each one with its own status and payment */
+    const addHtml = (L.addons || []).map((a) => {
+      const PA = SHOP.pay[a.pay] || { label: "", number: "", name: "" };
+      const stTxt = a.status === "cancelled" ? (a.expired ? "Cancelled · not paid in time" : "Cancelled") : a.hold ? (a.payRef ? "Checking your payment" : "Waiting for your payment") : ({ new: "Received", prep: "Preparing", ready: "Ready", done: "Completed" }[a.status] || "");
+      const pay = a.status === "cancelled" ? "" : a.paid ? `<span style="color:var(--ok);font-weight:800">Paid ✓</span>`
+        : a.pay === "counter" ? `<span>${esc(`Pay ${peso(a.total)} at the counter`)}</span>`
+        : a.payRef ? `<span>${esc(`${PA.label} reference ${a.payRef}. We'll confirm it shortly.`)}</span>`
+        : `<span>${esc(`Send ${peso(a.total)} to ${PA.label} ${PA.number} · ${PA.name}`)}</span><div class="f" data-aref="${esc(a.id)}" style="margin:10px 0 0"><label>Reference number from your ${esc(PA.label)} receipt</label><input type="text" inputmode="numeric" maxlength="40" autocomplete="off" placeholder="e.g. 1012 345 678901"><span class="err">Add the reference number so we can match your payment</span></div><button class="btn" data-asend="${esc(a.id)}" style="margin-top:8px;width:100%">I've paid · send reference</button>`;
+      return `<div class="paybox" style="margin-top:12px"><strong>Add-on #${esc(a.no)} · ${peso(a.total)} · ${esc(stTxt)}</strong><span data-notr>${(a.lines || []).map((l) => `${esc(l.qty)}× ${esc(l.n)}`).join("<br>")}</span>${pay}</div>`;
+    }).join("");
+    if (addHtml) B.insertAdjacentHTML("beforeend", addHtml);
+    const canAdd = !!(t.id && OPEN_ST.includes(st) && !L.expired);
+    F.innerHTML = t.id ? `${canAdd ? `<button class="btn" id="addTo">Add more to this order</button>` : ""}<button class="btn ghost" id="addMore">${canAdd ? "Back to menu" : "Order something else"}</button>` : `<button class="btn" id="retry">Try sending again</button><button class="btn ghost" id="addMore">Back to menu</button>`;
+    const at = $("#addTo"); if (at) at.onclick = () => { ADD = { id: t.id, no: t.no, mode: t.mode, name: t.name, when: t.when }; ls.set("add", ADD); view = "cart"; closeM($("#drawer")); toast(`Pick the extra items, then open your order to add them to #${t.no}`); };
+    B.querySelectorAll("[data-asend]").forEach((btn) => (btn.onclick = async () => {
+      const id = btn.dataset.asend, f = B.querySelector(`[data-aref="${CSS.escape(id)}"]`), v = f.querySelector("input").value.trim();
+      f.classList.toggle("bad", v.length < 4); if (v.length < 4) return;
+      btn.disabled = true;
+      try { await api(`orders/${id}/payref`, { method: "POST", body: { ref: v } }); toast("Reference sent"); if (startPoll.tick) await startPoll.tick(); drawCart(); }
+      catch (e) { btn.disabled = false; toast(e.code === "ref_used" ? "That reference number was already used. Please check your receipt." : "Could not send. Show your receipt at the counter"); }
+    }));
     const cp = $("#cpAcct"); if (cp) cp.onclick = () => copy(PY.number.replace(/\s/g, ""), "Number copied");
-    const sr = $("#sendRef"); if (sr) sr.onclick = async () => { const v = $("#payRef").value.trim(); $("#f-ref").classList.toggle("bad", v.length < 4); if (v.length < 4) return; sr.disabled = true; try { const r = await api(`orders/${t.id}/payref`, { method: "POST", body: { ref: v } }); T0.live = r; ls.set("track", T0); drawCart(); toast("Reference sent"); } catch (e) { sr.disabled = false; toast("Could not send. Show your receipt at the counter"); } };
+    const sr = $("#sendRef"); if (sr) sr.onclick = async () => { const v = $("#payRef").value.trim(); $("#f-ref").classList.toggle("bad", v.length < 4); if (v.length < 4) return; sr.disabled = true; try { const r = await api(`orders/${t.id}/payref`, { method: "POST", body: { ref: v } }); T0.live = r; ls.set("track", T0); drawCart(); toast("Reference sent"); } catch (e) { sr.disabled = false; toast(e.code === "ref_used" ? "That reference number was already used. Please check your receipt." : "Could not send. Show your receipt at the counter"); } };
     const rt = $("#retry"); if (rt) rt.onclick = () => { cart = t.cart || []; save(); T0 = null; view = "checkout"; drawCart(); };
     $("#addMore").onclick = () => { view = "cart"; closeM($("#drawer")); };
     let stars = 0; const sb = $("#stars");
     if (sb) { sb.onclick = (e) => { const b = e.target.closest("[data-star]"); if (!b) return; stars = +b.dataset.star; sb.querySelectorAll("button").forEach((x) => x.classList.toggle("on", +x.dataset.star <= stars)); $("#rateSend").disabled = false; };
       $("#rateSend").onclick = async () => { $("#rateSend").disabled = true; try { T0.live = await api(`orders/${t.id}/feedback`, { method: "POST", body: { stars, comment: $("#rateC").value } }); ls.set("track", T0); drawCart(); toast("Salamat for the rating!"); } catch (e) { $("#rateSend").disabled = false; toast("Could not send. Try again"); } }; }
   }
+}
+async function placeAddon() {
+  if (busy || !ADD) return; grab(); busy = true;
+  const btn = $("#place"); btn.disabled = true; btn.textContent = "Sending…";
+  try {
+    const a = await api(`orders/${ADD.id}/addon`, { method: "POST", body: { pay: ck.pay, note: ck.note, lines: cart.map((l) => ({ id: l.id, qty: l.qty, fl: l.fl || [], dp: l.dp || {}, note: l.note || "" })) } });
+    const no = ADD.no; ADD = null; ls.set("add", null); cart = []; save(); renderMenu();
+    if (T0) { const lv = T0.live || {}; T0.live = { ...lv, addons: [...(lv.addons || []), { ...a, lines: a.lines }] }; ls.set("track", T0); }
+    view = "track"; drawCart(); startPoll();
+    toast(a.hold ? `Added as #${a.no}. Pay now so we can start cooking it` : `Added to order #${no} as #${a.no}`);
+  } catch (e) {
+    const why = { not_open: "That order is already finished. Please place a new order.", closed: "Online ordering is paused. Please order at the counter.", sold_out: "Something you picked just sold out. Please check.", pay_online: "Pick-up orders are paid with GCash or Maya.", pay_setup: "Online payment isn't available right now. Please order at the counter." }[e.code];
+    toast(why || "Could not add. Please try again");
+    if (e.code === "not_open") { ADD = null; ls.set("add", null); }
+    if (e.code === "sold_out" || e.code === "closed") await refreshState();
+    view = "cart"; drawCart();
+  } finally { busy = false; }
 }
 function payable() { return Math.max(0, total() - (useReward && CARD && CARD.available > 0 ? Math.min(SET.rewards.value, total()) : 0)); }
 function drawCkFoot() {
@@ -305,11 +362,12 @@ function startPoll() {
   const id = T0.id;
   const tick = startPoll.tick = async () => {
     if (!T0 || T0.id !== id) return;
-    try { const r = await api(`orders/${T0.id}`); const prev = T0.live && T0.live.status, prevPaid = T0.live && T0.live.paid, prevHold = T0.live && T0.live.hold; T0.live = r; ls.set("track", T0);
+    try { const r = await api(`orders/${T0.id}`); const prev = T0.live && T0.live.status, prevPaid = T0.live && T0.live.paid, prevHold = T0.live && T0.live.hold, prevAdd = T0.live && T0.live.addons; T0.live = r; ls.set("track", T0);
       if (prev && prev !== r.status) toast("Order update: " + ((STATUS.find((s) => s[0] === r.status) || [0, "Cancelled"])[1]));
       else if (!prevPaid && r.paid) toast(prevHold ? "Payment confirmed. Your order is in the kitchen" : "Payment confirmed");
+      for (const a of r.addons || []) { const pa = ((prevAdd || []).find((x) => x.id === a.id)) || {}; if (pa.status && pa.status !== a.status) toast(`Add-on #${a.no}: ` + ((STATUS.find((s) => s[0] === a.status) || [0, "Cancelled"])[1])); else if (pa.id && !pa.paid && a.paid) toast(`Add-on #${a.no} payment confirmed`); }
       if (isShown($("#drawer")) && view === "track") drawCart();
-      if (r.status === "done" || r.status === "cancelled") { clearTimeout(poll); stopLive(); return false; }
+      if ((r.status === "done" || r.status === "cancelled") && !(r.addons || []).some((a) => OPEN_ST.includes(a.status))) { clearTimeout(poll); stopLive(); return false; }
     } catch (e) { if (e.status === 404) { clearTimeout(poll); stopLive(); return false; } }
   };
   const loop = async () => { if (document.hidden) return; if ((await tick()) === false) return; poll = setTimeout(loop, startPoll.slow ? 60000 : 5000); };

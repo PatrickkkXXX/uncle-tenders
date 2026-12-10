@@ -44,7 +44,7 @@
     <div class="seg" id="posMode"><button data-pm="dine" aria-pressed="true">Dine-in</button><button data-pm="takeout" aria-pressed="false">Take-out</button></div>
     <div class="plines" id="posCart"></div>
     <div class="pform">
-      <div class="f"><label for="posName">Customer name <small class="backend">optional</small></label><input id="posName" type="text" maxlength="40" placeholder="Walk-in"></div>
+      <div class="f" id="posNameF"><label for="posName">Customer name <small class="backend">needed: we call it out when the order is ready</small></label><input id="posName" type="text" maxlength="40" placeholder="e.g. Juan" autocomplete="off"><span class="err">Ask the customer's name first</span></div>
       <div class="f" id="posTableF"><label for="posTable">Table <small class="backend">optional</small></label><input id="posTable" type="text" maxlength="6" inputmode="numeric" placeholder="—"></div>
       <div class="f"><label for="posPhone">Mobile <small class="backend">optional, for reward stamps</small></label><input id="posPhone" type="tel" maxlength="13" inputmode="tel" placeholder="09XX XXX XXXX"></div>
       <div class="f"><label for="posNote">Note for the kitchen <small class="backend">optional</small></label><input id="posNote" type="text" maxlength="160"></div>

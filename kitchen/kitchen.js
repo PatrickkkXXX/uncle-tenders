@@ -189,7 +189,7 @@ function renderHeld(list) {
   el.innerHTML = `<div class="held"><h3>Waiting for payment <b>${list.length}</b></h3>
     <p class="backend">Pick-up orders paid online. Find the payment in the shop's GCash / Maya app (same amount and reference number), then tap Confirm. They go to the kitchen only after you confirm.</p>
     ${list.sort((a, b) => a.at - b.at).map((o) => { const left = Math.max(0, Math.ceil((o.at + HOLD_MIN * 60000 - Date.now()) / 60000)); return `<div class="hrow">
-      <div><b>#${esc(o.no)} · ${esc(o.name)}</b> · <b>${peso(o.total)}</b> · ${esc(o.payL)}<br>
+      <div><b>#${esc(o.no)} · ${esc(o.name)}</b>${o.parent ? ` <span class="kaddon" style="display:inline">add-on to #${esc(o.parentNo)}</span>` : ""} · <b>${peso(o.total)}</b> · ${esc(o.payL)}<br>
         <small>${o.payRef ? `Ref no. <strong class="hraf">${esc(o.payRef)}</strong>` : `<span style="color:#a3170f">No reference yet · cancels by itself in ${left} min</span>`} · ${esc(o.when)} · ordered ${ago(o.at)}${o.phone ? ` · <a href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a>` : ""}</small><br>
         <small>${(o.lines || []).map((l) => `${esc(l.qty)}× ${esc(l.n)}`).join(", ")}</small></div>
       <div class="hbtns"><button class="btn" data-hconfirm="${esc(o.id)}">Confirm payment</button><button class="btn ghost" data-hcancel="${esc(o.id)}">Cancel</button></div></div>`; }).join("")}</div>`;
@@ -231,6 +231,14 @@ function render(prev) {
 }
 let KF = "all";
 $("#kfil").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (!b) return; KF = b.dataset.f; render(seen); });
+/* an order with add-ons (#012, #012-2 …): the whole bill and what's still unpaid, so the cashier collects it all at once */
+function famLine(o) {
+  const root = o.parent ? ORD.find((x) => x.id === o.parent) : o;
+  if (!root || !(root.addons || []).length) return "";
+  const all = [root, ...root.addons.map((id) => ORD.find((x) => x.id === id)).filter(Boolean)].filter((x) => x.status !== "cancelled" && !held(x));
+  const due = all.filter((x) => !x.paid);
+  return `<div class="kfam">Whole order #${esc(root.no)}: ${peso(all.reduce((s, x) => s + x.total, 0))} · ${due.length ? `still to pay ${peso(due.reduce((s, x) => s + x.total, 0))} (#${due.map((x) => esc(x.no)).join(", #")})` : "all paid ✓"}</div>`;
+}
 const NEXT = (o) => ({ new: ["prep", "Start", "▶"], prep: ["ready", "Ready", "✓"], ready: ["done", o.mode === "dine" ? "Served" : "Picked up", "✓✓"] })[o.status];
 function ocard(o, isNew) {
   const nx = NEXT(o), viaL = { cash: "cash", card: "card", qrph: "QR Ph", gcash: "GCash", maya: "Maya" }[o.paidVia] || o.paidVia || "";
@@ -243,9 +251,12 @@ function ocard(o, isNew) {
     o.online ? `<span class="kflag">Paid online first</span>` : "",
   ].join("");
   return `<div class="kt s-${o.status} ${isNew ? "fresh" : ""}" data-id="${esc(o.id)}">
-    <div class="kh"><span class="kno">#${esc(o.no)}</span><span class="ktype">${type}<small>${o.mode === "dine" ? "" : esc(o.when) + " · "}${clock(o.at)}</small></span></div>
+    <div class="kh"><span class="kno"${o.parent ? ' style="font-size:21px"' : ""}>#${esc(o.no)}</span><span class="ktype">${type}<small>${o.mode === "dine" ? "" : esc(o.when) + " · "}${clock(o.at)}</small></span></div>
     <div class="kb" ${nx ? `data-st="${nx[0]}" data-o="${esc(o.id)}" title="Tap to mark ${nx[1].toLowerCase()}"` : ""}>
       <div class="kmeta"><b style="color:#231511">${esc(o.name)}</b>${CAN.money ? " · " + peso(o.total) : ""} ${["new", "prep", "ready"].includes(o.status) ? waitTag(o) : ""}</div>
+      ${o.parent ? `<div class="kaddon">➕ Add-on to #${esc(o.parentNo)}</div>` : ""}
+      ${CAN.money ? famLine(o) : ""}
+      ${CAN.money && o.sameAs && o.sameAs.length && o.status !== "cancelled" ? `<div class="ksame">⚠ ${[["phone", "Same mobile number as"], ["name", "Same name as"]].map(([k, l]) => { const n = o.sameAs.filter((x) => x.by === k).map((x) => "#" + esc(x.no)); return n.length ? `${l} ${n.join(", ")}` : ""; }).filter(Boolean).join(" · ")}. Check it isn't a double order</div>` : ""}
       <ul>${(o.lines || []).map((l) => `<li><b>${esc(l.qty)}× ${esc(l.n)}</b>${(l.o || []).length ? `<small>${l.o.map(esc).join(" · ")}</small>` : ""}</li>`).join("")}</ul>
       ${o.note ? `<div class="kmeta" style="color:#a3170f;font-weight:800">Note: ${esc(o.note)}</div>` : ""}
       ${CAN.money ? `<div>${flags}</div>` : o.status === "cancelled" ? '<div><span class="kflag r">Cancelled</span></div>' : ""}
