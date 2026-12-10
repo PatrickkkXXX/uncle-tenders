@@ -179,6 +179,7 @@ $("#pPlus").onclick = () => { if (people < 60) { people++; renderPlan(); } };
 document.querySelectorAll("#appetite .chip").forEach((b) => (b.onclick = () => { per = +b.dataset.a; document.querySelectorAll("#appetite .chip").forEach((x) => x.setAttribute("aria-pressed", x === b)); renderPlan(); }));
 
 /* cart, checkout, tracking */
+const HOLD_MIN = 30; /* a pick-up order without a payment reference is cancelled after this many minutes (same as the server) */
 let view = "cart", split = 1, ck = ls.get("ck", { name: "", phone: "", time: "ASAP", pay: "counter", note: "" }), T0 = null, poll = null, busy = false;
 function openCart() { view = "cart"; drawCart(); if (!isShown($("#drawer"))) openM($("#drawer")); }
 $("#openCart").onclick = openCart; $("#barBtn").onclick = openCart;
@@ -203,13 +204,16 @@ function drawCart() {
     return;
   }
   if (view === "checkout") {
-    $("#dTitle").textContent = "Checkout"; const isDi = mode === "dine", S2 = slots(); if (!S2.includes(ck.time)) ck.time = S2[0]; if (!["counter", "gcash", "maya"].includes(ck.pay)) ck.pay = "counter";
+    $("#dTitle").textContent = "Checkout"; const isDi = mode === "dine", S2 = slots(); if (!S2.includes(ck.time)) ck.time = S2[0];
+    /* pick-up: GCash or Maya only, paid before the kitchen starts. Dine-in can still pay at the counter. */
+    const PAYOPTS = [["counter", "Pay at the counter", "Cash, card or QR"], ["gcash", "GCash", "Pay now with your phone"], ["maya", "Maya", "Pay now with your phone"]].filter(([k]) => (k === "counter" ? isDi : !!(SHOP.pay[k] || {}).number));
+    if (!PAYOPTS.some(([k]) => k === ck.pay)) ck.pay = (PAYOPTS[0] || ["counter"])[0];
     B.innerHTML = `<div class="modes" style="background:var(--surf);margin-bottom:16px" role="group" aria-label="Order type">${[["dine", "Dine-in"], ["takeout", "Take-out"]].map(([k, t]) => `<button data-cm="${k}" aria-pressed="${mode === k}" style="color:var(--ink)">${t}</button>`).join("")}</div>
     ${isDi && SET.tables ? `<div class="f tablef" id="f-table"><label for="cTable">What's your table number?</label><input id="cTable" type="text" inputmode="numeric" maxlength="6" placeholder="e.g. 5" autocomplete="off" value="${esc(table)}"><small class="hint">It's on the sign on your table.</small><span class="err">Please type your table number so we can bring your food.</span></div>` : "" /* shown only when Table numbers is on in the kitchen Settings */}
     <div class="f" id="f-name"><label for="cName">Name for the order</label><input id="cName" type="text" maxlength="40" autocomplete="given-name" placeholder="So we can call you" value="${esc(ck.name)}"><span class="err">Add a name so we can call you</span></div>
     ${!isDi ? `<div class="f"><label for="cTime">Pick up at</label><select id="cTime">${S2.map((t) => `<option ${t === ck.time ? "selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}
     <div class="f" id="f-phone"><label for="cPhone">Mobile number <small style="color:var(--mute);font-weight:600">${SET.rewards.on ? `optional · earn a stamp on orders of ${peso(SET.rewards.minSpend)}+` : "optional"}</small></label><input id="cPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="09XX XXX XXXX" value="${esc(ck.phone)}"><span class="err">Use an 11-digit PH number like 0917 123 4567</span><div id="rewardBox"></div></div>
-    <div class="f"><label>How will you pay?</label><div class="pays">${[["counter", "Pay at the counter", "Cash, card or QR"], ["gcash", "GCash", "Pay now with your phone"], ["maya", "Maya", "Pay now with your phone"]].map(([k, t, s]) => `<label class="pay" style="${k === "counter" ? "grid-column:1/-1" : ""}"><input type="radio" name="pay" value="${k}" ${ck.pay === k ? "checked" : ""}><span>${t}<br><small style="color:var(--mute);font-weight:600">${s}</small></span></label>`).join("")}</div></div>
+    <div class="f"><label>How will you pay?</label><div class="pays">${PAYOPTS.map(([k, t, s]) => `<label class="pay" style="${k === "counter" ? "grid-column:1/-1" : ""}"><input type="radio" name="pay" value="${k}" ${ck.pay === k ? "checked" : ""}><span>${t}<br><small style="color:var(--mute);font-weight:600">${s}</small></span></label>`).join("")}</div>${!isDi ? `<small class="hint" style="display:block;margin-top:6px">Pick-up orders are paid with GCash or Maya first. We start cooking once your payment is confirmed.</small>` : ""}</div>
     <div class="f"><label for="cNote">Note for the kitchen</label><textarea id="cNote" maxlength="200" placeholder="Allergies, extra crispy, separate bags…">${esc(ck.note)}</textarea></div>`;
     B.querySelectorAll("input[name=pay]").forEach((r) => (r.onchange = () => { ck.pay = r.value; }));
     let pt; $("#cPhone").oninput = () => { clearTimeout(pt); pt = setTimeout(checkReward, 500); }; checkReward();
@@ -220,13 +224,16 @@ function drawCart() {
   if (view === "track") {
     $("#dTitle").textContent = "Your order"; const t = T0; if (!t) { view = "cart"; return drawCart(); }
     const L = t.live || t, st = L.status || "new", idx = STATUS.findIndex((s) => s[0] === st), dine = t.mode === "dine";
-    const msg = { new: ["Order received", "The kitchen has your order."], prep: ["Frying now", "Your chicken is in the fryer."], ready: [dine && t.table ? "Coming to your table" : "Ready at the counter", dine && t.table ? "Hot and on its way to you." : `Show order ${t.no} at the counter.`], done: ["Enjoy!", "Salamat for eating at Uncle Tenders."], cancelled: ["Order cancelled", "Please ask our staff at the counter."] }[st] || ["Order received", ""];
+    const waitPay = !!(t.id && L.hold && st === "new");
+    const msg = waitPay ? (L.payRef ? ["Checking your payment", "Your order goes to the kitchen as soon as we confirm your payment."] : ["Waiting for your payment", `We start cooking once your payment is confirmed. Please pay within ${HOLD_MIN} minutes.`])
+      : st === "cancelled" && L.expired ? ["Order cancelled", "We didn't receive a payment reference in time. If you already paid, please show your receipt at the counter."]
+      : { new: ["Order received", "The kitchen has your order."], prep: ["Frying now", "Your chicken is in the fryer."], ready: [dine && t.table ? "Coming to your table" : "Ready at the counter", dine && t.table ? "Hot and on its way to you." : `Show order ${t.no} at the counter.`], done: ["Enjoy!", "Salamat for eating at Uncle Tenders."], cancelled: ["Order cancelled", "Please ask our staff at the counter."] }[st] || ["Order received", ""];
     const PY = SHOP.pay[t.pay] || { label: "", number: "", name: "" };
-    const payBox = !t.id ? "" : L.paid ? `<div class="paybox ok"><strong>Paid</strong><span>Thank you! Payment confirmed.</span></div>`
+    const payBox = !t.id || (st === "cancelled" && !L.paid) ? "" : L.paid ? `<div class="paybox ok"><strong>Paid</strong><span>Thank you! Payment confirmed.</span></div>`
       : t.pay === "counter" ? `<div class="paybox"><strong>Pay at the counter</strong><span>${esc(`Tell the cashier order #${t.no}${dine && t.table ? ` (table ${t.table})` : ""} and pay ${peso(t.total)}. Cash, card or QR (GCash, Maya, bank app).`)}</span></div>`
       : L.payRef ? `<div class="paybox wait"><strong>Payment sent</strong><span>${esc(PY.label)} reference ${esc(L.payRef)}. We'll confirm it shortly.</span></div>`
       : `<div class="paybox"><strong>Pay ${peso(t.total)} with ${esc(PY.label)}</strong><span>${esc(`Send to ${PY.number} · ${PY.name}`)}</span><button class="chip" id="cpAcct" style="margin-top:8px">Copy number</button><div class="f" id="f-ref" style="margin:12px 0 0"><label for="payRef">Reference number from your ${esc(PY.label)} receipt</label><input id="payRef" type="text" inputmode="numeric" maxlength="40" autocomplete="off" placeholder="e.g. 1012 345 678901"><span class="err">Add the reference number so we can match your payment</span></div><button class="btn" id="sendRef" style="margin-top:8px;width:100%">I've paid · send reference</button></div>`;
-    B.innerHTML = (t.id ? `<div class="track">${STATUS.map(([k, l], i) => `<div class="${st !== "cancelled" && i <= idx ? "on" : ""} ${i === idx && st !== "done" ? "now" : ""}">${l}</div>`).join("")}</div><div class="statusbig">${msg[0]}</div><p class="statussub">${msg[1]}</p>${payBox}` : `<div class="paybox"><strong>We couldn't reach the kitchen</strong><span>Your order was not sent. Please show this to our staff at the counter, or try again.</span></div>`)
+    B.innerHTML = (t.id ? `<div class="track">${STATUS.map(([k, l], i) => `<div class="${st !== "cancelled" && !waitPay && i <= idx ? "on" : ""} ${i === idx && st !== "done" && !waitPay ? "now" : ""}">${l}</div>`).join("")}</div><div class="statusbig">${msg[0]}</div><p class="statussub">${msg[1]}</p>${payBox}` : `<div class="paybox"><strong>We couldn't reach the kitchen</strong><span>Your order was not sent. Please show this to our staff at the counter, or try again.</span></div>`)
       + (t.id && L.stamped ? `<p class="statussub" style="margin:12px 0 0">You earned a stamp on your card.</p>` : t.id && SET.rewards.on && normPhone(t.phone) && (t.subtotal ?? t.total) >= SET.rewards.minSpend && st !== "cancelled" ? `<p class="statussub" style="margin:12px 0 0">You'll get a stamp once the kitchen starts your order.</p>` : "")
       + (t.id && st === "done" && !L.rated ? `<div class="rate"><strong>How was your food?</strong><div class="stars" id="stars">${[1, 2, 3, 4, 5].map((n) => `<button data-star="${n}" aria-label="${n} star${n > 1 ? "s" : ""}">★</button>`).join("")}</div><textarea id="rateC" maxlength="300" placeholder="Anything we should know? (optional)"></textarea><button class="btn" id="rateSend" style="margin-top:8px;width:100%" disabled>Send rating</button></div>` : t.id && L.rated ? `<p class="statussub" style="margin-top:12px">Thanks for rating us!</p>` : "")
       + `<div class="ticket" style="margin-top:14px"><h3>Uncle Tenders</h3><div class="tn">Order #${esc(t.no)}</div><div class="tl"><span>${esc(t.modeL)}</span><span>${esc(t.when)}</span></div><div class="tl"><span>${esc(t.name)}</span><span class="num">${esc(t.phone)}</span></div><hr>${t.lines.map((l) => `<div class="tl"><span data-notr>${l.qty}× ${esc(l.n)}</span><span class="num">${peso(l.t)}</span></div>${l.o.length ? `<p class="ts" data-notr>${l.o.map(esc).join("<br>")}</p>` : ""}`).join("")}<hr>${t.discount ? `<div class="tl"><span>Stamp card reward</span><span class="num">−${peso(t.discount)}</span></div>` : ""}<div class="tl big"><span>Total</span><span class="num">${peso(t.total)}</span></div><div class="tl"><span>Payment</span><span>${esc(t.payL)}${L.paid ? " · paid" : ""}</span></div>${t.note ? `<p class="ts" style="margin:6px 0 0">Note: ${esc(t.note)}</p>` : ""}</div>`;
@@ -272,10 +279,10 @@ async function place() {
     const o = await api("orders", { method: "POST", body });
     useReward = false; CARD = null;
     T0 = { ...o, live: o }; ls.set("track", T0); ls.set("last", cart); cart = []; save(); renderMenu(); $("#again").hidden = false;
-    startPoll(); view = "track"; drawCart(); toast("Order sent to the kitchen");
+    startPoll(); view = "track"; drawCart(); toast(o.hold ? "Order saved. Pay now so we can start cooking" : "Order sent to the kitchen");
   } catch (e) {
-    const why = { no_reward: "That reward isn't available anymore.", closed: "Online ordering is paused. Please order at the counter.", sold_out: "Something in your order just sold out. Please check your order.", table: "Please add your table number.", name: "Please add your name.", phone: "Please check your mobile number." }[e.code];
-    if (why) { toast(why); if (e.code === "closed" || e.code === "sold_out") await refreshState(); view = "cart"; drawCart(); }
+    const why = { no_reward: "That reward isn't available anymore.", closed: "Online ordering is paused. Please order at the counter.", sold_out: "Something in your order just sold out. Please check your order.", table: "Please add your table number.", name: "Please add your name.", phone: "Please check your mobile number.", pay_online: "Pick-up orders are paid with GCash or Maya.", pay_setup: "Online payment isn't available right now. Please order at the counter." }[e.code];
+    if (why) { toast(why); if (e.code === "closed" || e.code === "sold_out") await refreshState(); view = e.code === "pay_online" ? "checkout" : "cart"; drawCart(); }
     else { T0 = { id: null, no: "—", mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table, when: mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : `Pick up ${ck.time}`, name: ck.name, phone: ck.phone, pay: ck.pay, payL: ck.pay === "counter" ? "Pay at counter" : SHOP.pay[ck.pay].label, note: ck.note, total: total(), lines: cart.map((l) => ({ qty: l.qty, n: byId[l.id].n, t: lineTotal(l), o: opts(l) })), cart: [...cart] }; view = "track"; drawCart(); }
   } finally { busy = false; }
 }
@@ -298,9 +305,9 @@ function startPoll() {
   const id = T0.id;
   const tick = startPoll.tick = async () => {
     if (!T0 || T0.id !== id) return;
-    try { const r = await api(`orders/${T0.id}`); const prev = T0.live && T0.live.status, prevPaid = T0.live && T0.live.paid; T0.live = r; ls.set("track", T0);
+    try { const r = await api(`orders/${T0.id}`); const prev = T0.live && T0.live.status, prevPaid = T0.live && T0.live.paid, prevHold = T0.live && T0.live.hold; T0.live = r; ls.set("track", T0);
       if (prev && prev !== r.status) toast("Order update: " + ((STATUS.find((s) => s[0] === r.status) || [0, "Cancelled"])[1]));
-      else if (!prevPaid && r.paid) toast("Payment confirmed");
+      else if (!prevPaid && r.paid) toast(prevHold ? "Payment confirmed. Your order is in the kitchen" : "Payment confirmed");
       if (isShown($("#drawer")) && view === "track") drawCart();
       if (r.status === "done" || r.status === "cancelled") { clearTimeout(poll); stopLive(); return false; }
     } catch (e) { if (e.status === 404) { clearTimeout(poll); stopLive(); return false; } }

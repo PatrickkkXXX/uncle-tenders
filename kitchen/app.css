@@ -522,3 +522,14 @@ body[data-role=kitchen] .ohead h1{color:#fff}
 .camwrap #camMsg{position:absolute;inset:auto 12px 12px;color:#fff;margin:0;text-align:center}
 .camwrap #camMsg:empty{display:none}
 .camact{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+
+/* Waiting for payment: website pick-up orders the cashier must confirm before they reach the kitchen */
+.held{border:2px solid var(--gold);background:var(--surf);border-radius:14px;padding:12px 14px;margin:0 0 14px}
+.held h3{margin:0 0 4px;font-size:17px;display:flex;align-items:center;gap:8px}
+.held h3 b{background:var(--gold);color:#2a1700;border-radius:99px;min-width:24px;height:24px;display:inline-grid;place-items:center;font-size:13px;padding:0 7px}
+.held .backend{margin:0 0 8px}
+.hrow{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0}
+.hrow small{color:var(--mute);line-height:1.5}
+.hrow .hraf{color:var(--ink);font-size:15px;letter-spacing:.03em}
+.hbtns{display:flex;gap:8px;flex-wrap:wrap}
+.hbtns .btn{min-height:42px}

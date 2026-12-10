@@ -104,7 +104,7 @@ const TABS = [...document.querySelectorAll("#tabs [data-tab]")].map((b) => b.dat
 function waitTag(o) {
   const target = (SET && SET.wait) || 15;
   if (["new", "prep", "ready"].includes(o.status)) {
-    const m = Math.floor((Date.now() - o.at) / 60000), cls = m >= target ? "late" : m >= target * 0.66 ? "warn" : "ok";
+    const m = Math.floor((Date.now() - (o.confirmedAt || o.at)) / 60000), cls /* pick-up orders: from when the payment was confirmed */ = m >= target ? "late" : m >= target * 0.66 ? "warn" : "ok";
     return `<span class="timer ${cls}" title="Waiting time (target ${target} min)">${m < 1 ? "<1" : m} min</span> `;
   }
   if (o.status === "done" && o.updated) return `<span class="timer done">Served in ${Math.max(1, Math.round((o.updated - o.at) / 60000))} min</span> `;
@@ -142,7 +142,17 @@ async function loadOrders() {
     const r = await api(`admin/orders?day=${encodeURIComponent(DAY)}`, { pass: PASS });
     const list = r.orders || [];
     const isToday = DAY === dayKey(Date.now());
-    if (seen && isToday) { const fresh = list.filter((o) => !seen.has(o.id)); if (fresh.length) { toast(`New order #${fresh[0].no}${fresh[0].table ? " · table " + fresh[0].table : ""}`); beep(); if (window.PRINT && window.PRINT.autoSlipOk()) for (const o of fresh.slice().reverse()) await window.PRINT.slip(o); } }
+    if (seen && isToday) {
+      /* new orders, plus pick-up orders whose payment was just confirmed: they reach the kitchen now */
+      const fresh = list.filter((o) => !held(o) && (!seen.has(o.id) || heldSeen.has(o.id)) && o.status !== "cancelled");
+      if (fresh.length) { toast(`New order #${fresh[0].no}${fresh[0].table ? " · table " + fresh[0].table : ""}`); beep(); if (window.PRINT && window.PRINT.autoSlipOk()) for (const o of fresh.slice().reverse()) await window.PRINT.slip(o); }
+      else {
+        const nh = list.find((o) => held(o) && !seen.has(o.id)), nr = list.find((o) => held(o) && o.payRef && !refSeen.has(o.id));
+        if (nr) { toast(`#${nr.no} sent a ${nr.payL} reference. Check it and confirm`); beep(); }
+        else if (nh) { toast(`Pick-up #${nh.no} waiting for ${nh.payL} payment`); beep(); }
+      }
+    }
+    heldSeen = new Set(list.filter(held).map((o) => o.id)); refSeen = new Set(list.filter((o) => held(o) && o.payRef).map((o) => o.id));
     const prev = seen; seen = new Set(list.map((o) => o.id)); ORD = list;
     if (DAY === dayKey(Date.now())) renderReqs(r.requests); else renderReqs([]);
     lastOk = Date.now(); $("#sync").textContent = liveLabel(); $("#banner").innerHTML = "";
@@ -164,21 +174,58 @@ $("#saveRewards").onclick = async () => { try { SET = await api("admin/settings"
 $("#accepting").onchange = async (e) => { try { SET = await api("admin/settings", { method: "PUT", pass: PASS, body: { accepting: e.target.checked } }); toast(e.target.checked ? "Taking online orders" : "Online orders paused"); } catch (err) { toast("Could not save"); e.target.checked = !e.target.checked; } };
 
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h " + (m % 60) + " min ago"; };
+/* website pick-up orders waiting for their GCash/Maya payment to be confirmed (never sent to the kitchen screen) */
+const HOLD_MIN = 30;
+const held = (o) => !!o.hold && o.status !== "cancelled";
+let heldSeen = new Set(), refSeen = new Set();
+function heldBox() {
+  let el = document.getElementById("heldBox");
+  if (!el) { el = document.createElement("div"); el.id = "heldBox"; const k = document.getElementById("kfil"); if (k && k.parentNode) k.parentNode.insertBefore(el, k); }
+  return el;
+}
+function renderHeld(list) {
+  const el = heldBox();
+  if (!CAN.pay || !list.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="held"><h3>Waiting for payment <b>${list.length}</b></h3>
+    <p class="backend">Pick-up orders paid online. Find the payment in the shop's GCash / Maya app (same amount and reference number), then tap Confirm. They go to the kitchen only after you confirm.</p>
+    ${list.sort((a, b) => a.at - b.at).map((o) => { const left = Math.max(0, Math.ceil((o.at + HOLD_MIN * 60000 - Date.now()) / 60000)); return `<div class="hrow">
+      <div><b>#${esc(o.no)} · ${esc(o.name)}</b> · <b>${peso(o.total)}</b> · ${esc(o.payL)}<br>
+        <small>${o.payRef ? `Ref no. <strong class="hraf">${esc(o.payRef)}</strong>` : `<span style="color:#a3170f">No reference yet · cancels by itself in ${left} min</span>`} · ${esc(o.when)} · ordered ${ago(o.at)}${o.phone ? ` · <a href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a>` : ""}</small><br>
+        <small>${(o.lines || []).map((l) => `${esc(l.qty)}× ${esc(l.n)}`).join(", ")}</small></div>
+      <div class="hbtns"><button class="btn" data-hconfirm="${esc(o.id)}">Confirm payment</button><button class="btn ghost" data-hcancel="${esc(o.id)}">Cancel</button></div></div>`; }).join("")}</div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-hconfirm],[data-hcancel]"); if (!b || !b.closest("#heldBox")) return;
+  const id = b.dataset.hconfirm || b.dataset.hcancel, o = ORD.find((x) => x.id === id); if (!o) return;
+  const ok = b.dataset.hconfirm ? "Tap again: money received?" : "Tap again to cancel";
+  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; const t = b.textContent; b.textContent = ok; setTimeout(() => { if (b.isConnected) { b.dataset.sure = ""; b.textContent = t; } }, 4000); return; }
+  b.disabled = true;
+  try {
+    const body = b.dataset.hconfirm ? { paid: true, paidVia: o.pay } : { status: "cancelled" };
+    const upd = await api(`admin/orders/${encodeURIComponent(id)}`, { method: "PATCH", pass: PASS, body });
+    ORD = ORD.map((x) => (x.id === id ? upd : x)); render(seen);
+    toast(b.dataset.hconfirm ? `#${upd.no} payment confirmed. Sent to the kitchen` : `#${upd.no} cancelled`);
+  } catch (err) { b.disabled = false; toast("Could not save. Try again"); }
+});
+setInterval(() => { if (ORD.some(held)) renderHeld(ORD.filter(held)); }, 60000); /* keep "cancels in N min" up to date */
 function render(prev) {
-  const live = ORD.filter((o) => o.status !== "cancelled"), sales = live.reduce((s, o) => s + (o.total || 0), 0), paidSum = live.filter((o) => o.paid).reduce((s, o) => s + o.total, 0);
-  const open = ORD.filter((o) => ["new", "prep", "ready"].includes(o.status)), cntOf = (st) => ORD.filter((o) => o.status === st).length;
+  renderHeld(ORD.filter(held));
+  const ORD_ = ORD.filter((o) => !held(o)); /* everything below leaves out orders still waiting for payment */
+  const live = ORD_.filter((o) => o.status !== "cancelled"), sales = live.reduce((s, o) => s + (o.total || 0), 0), paidSum = live.filter((o) => o.paid).reduce((s, o) => s + o.total, 0);
+  const open = ORD_.filter((o) => ["new", "prep", "ready"].includes(o.status)), cntOf = (st) => ORD_.filter((o) => o.status === st).length;
+  const toCheck = live.filter((o) => !o.paid && o.payRef).length + ORD.filter(held).length;
   const STATS = ROLE === "kitchen" ? [["New", cntOf("new")], ["Preparing", cntOf("prep")], ["Ready", cntOf("ready")], ["Served today", cntOf("done")]]
-    : ROLE === "cashier" ? [["Orders", live.length], ["Sales", peso(sales)], ["Collected", peso(paidSum)], ["Not paid", live.filter((o) => !o.paid).length], ["Payments to check", live.filter((o) => !o.paid && o.payRef).length], ["Still to serve", open.length]]
-    : [["Orders", live.length], ["Sales", peso(sales)], ["Collected", peso(paidSum)], ["Still to serve", open.length], ["Payments to check", live.filter((o) => !o.paid && o.payRef).length], ["Unpaid", live.filter((o) => !o.paid).length]];
+    : ROLE === "cashier" ? [["Orders", live.length], ["Sales", peso(sales)], ["Collected", peso(paidSum)], ["Not paid", live.filter((o) => !o.paid).length], ["Payments to check", toCheck], ["Still to serve", open.length]]
+    : [["Orders", live.length], ["Sales", peso(sales)], ["Collected", peso(paidSum)], ["Still to serve", open.length], ["Payments to check", toCheck], ["Unpaid", live.filter((o) => !o.paid).length]];
   $("#stats").innerHTML = STATS.map(([l, v]) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`).join("");
   /* square tickets, oldest first, like the screens behind a fast-food counter */
-  const act = ORD.filter((o) => ["new", "prep", "ready"].includes(o.status)).sort((a, b) => a.at - b.at);
-  const unpaidAll = ORD.filter((o) => o.status !== "cancelled" && !o.paid).sort((a, b) => a.at - b.at);
+  const act = ORD_.filter((o) => ["new", "prep", "ready"].includes(o.status)).sort((a, b) => a.at - b.at);
+  const unpaidAll = ORD_.filter((o) => o.status !== "cancelled" && !o.paid).sort((a, b) => a.at - b.at);
   const cnt = { all: act.length, new: 0, prep: 0, ready: 0, unpaid: unpaidAll.length }; act.forEach((o) => cnt[o.status]++);
   $("#kfil").innerHTML = [["all", "All open"], ["new", "New"], ["prep", "Preparing"], ["ready", "Ready"], ...(CAN.pay ? [["unpaid", "Not paid"]] : [])].map(([k, l]) => `<button class="chip" data-f="${k}" aria-pressed="${KF === k}">${l} <b>${cnt[k]}</b></button>`).join("");
   const show = KF === "all" ? act : KF === "unpaid" ? unpaidAll : act.filter((o) => o.status === KF);
   $("#rail").innerHTML = show.map((o) => ocard(o, prev && !prev.has(o.id))).join("") || `<p class="backend">${KF === "all" ? "No open orders. New orders show up here." : "Nothing here."}</p>`;
-  const done = ORD.filter((o) => o.status === "done" || o.status === "cancelled").sort((a, b) => b.at - a.at);
+  const done = ORD_.filter((o) => o.status === "done" || o.status === "cancelled").sort((a, b) => b.at - a.at);
   $("#doneCount").textContent = `(${done.length})`;
   $("#doneGrid").innerHTML = done.map((o) => ocard(o, false)).join("") || '<p class="backend">Nothing yet.</p>';
 }
@@ -192,7 +239,8 @@ function ocard(o, isNew) {
     o.paid ? `<span class="kflag" style="background:#e3f4e8;color:#137a3a">Paid${viaL ? " · " + esc(viaL) : ""}</span>` : o.payRef ? `<span class="kflag r">Check ${esc(o.payL)} ref</span>` : `<span class="kflag r">Not paid</span>`,
     o.discount ? `<span class="kflag">Stamp reward</span>` : "",
     o.sp ? `<span class="kflag">${o.sp.type === "pwd" ? "PWD" : "Senior"} −${peso(o.sp.disc)}</span>` : "",
-    o.status === "cancelled" ? `<span class="kflag r">Cancelled</span>` : "",
+    o.status === "cancelled" ? `<span class="kflag r">${o.expired ? "Cancelled · not paid in time" : "Cancelled"}</span>` : "",
+    o.online ? `<span class="kflag">Paid online first</span>` : "",
   ].join("");
   return `<div class="kt s-${o.status} ${isNew ? "fresh" : ""}" data-id="${esc(o.id)}">
     <div class="kh"><span class="kno">#${esc(o.no)}</span><span class="ktype">${type}<small>${o.mode === "dine" ? "" : esc(o.when) + " · "}${clock(o.at)}</small></span></div>

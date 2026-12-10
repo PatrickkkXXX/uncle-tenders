@@ -127,7 +127,7 @@ async function salesFile(ym) {
   const orders = [["Date", "Time", "Order #", "Customer", "Mobile", "Type", "Table", "Items", "Reward", "Senior/PWD discount", "Total", "Status", "Paid", "Paid by", "Cash received", "Change", "Reference / approval"].map(b),
     ...O.orders.map((o) => [UT.dayKey(o.at), UT.clock(o.at), String(o.no || ""), o.name || "", o.phone || "", o.mode === "dine" ? "Dine-in" : "Take-out", o.table || "",
       (o.lines || []).map((l) => `${l.qty}x ${l.n}${(l.o || []).length ? " (" + l.o.join(", ") + ")" : ""}`).join("; "),
-      o.discount ? m(o.discount) : "", o.sp ? m(o.sp.disc) : "", m(o.total), STATUS_L[o.status] || o.status, o.paid ? "Yes" : "No", o.paid ? VIA_L[o.paidVia] || (o.pay === "counter" ? "Cash" : VIA_L[o.pay] || "") : "",
+      o.discount ? m(o.discount) : "", o.sp ? m(o.sp.disc) : "", m(o.total), o.expired ? "Cancelled (not paid in time)" : o.hold && o.status !== "cancelled" ? "Waiting for payment" : STATUS_L[o.status] || o.status, o.paid ? "Yes" : "No", o.paid ? VIA_L[o.paidVia] || (o.pay === "counter" ? "Cash" : VIA_L[o.pay] || "") : "",
       o.cashIn ? m(o.cashIn) : "", o.paidVia === "cash" && o.change ? m(o.change) : "", o.payNote || o.payRef || ""])];
   const spList = O.orders.filter((o) => o.sp && o.status !== "cancelled");
   const spSheet = [["Date", "Order #", "Type", "Name", "ID number", "People sharing", "Seniors / PWDs", "Order amount", "Their share", "VAT exempt", "20% discount", "Total discount", "Amount paid"].map(b),

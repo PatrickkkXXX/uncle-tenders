@@ -9,6 +9,10 @@ import FILE_MENU from "../menu.json";
 
 const STATUSES = ["new", "prep", "ready", "done", "cancelled"];
 const PAYS = { counter: "Pay at counter", gcash: "GCash", maya: "Maya" };
+/* Pick-up orders placed on the website must be paid with GCash or Maya first. They wait (hold: true), hidden from
+   the kitchen, until the cashier matches the payment in the shop's GCash/Maya app and confirms it.
+   Without a reference number they cancel themselves after HOLD_MIN minutes. */
+const HOLD_MIN = 30;
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -183,7 +187,15 @@ const keyFor = (id) => {
   const m = /^(\d{4}-\d{2}-\d{2})_([0-9a-f-]{36})$/.exec(id || "");
   return m ? `${m[1]}/${m[2]}` : null;
 };
-const publicView = (o) => ({ id: o.id, no: o.no, status: o.status, paid: o.paid, payRef: o.payRef || "", pay: o.pay, total: o.total, discount: o.discount || 0, stamped: !!o.stamped, rated: !!o.rating });
+const publicView = (o) => ({ id: o.id, no: o.no, status: o.status, paid: o.paid, payRef: o.payRef || "", pay: o.pay, total: o.total, discount: o.discount || 0, stamped: !!o.stamped, rated: !!o.rating, hold: !!o.hold && o.status !== "cancelled", expired: !!o.expired, holdUntil: o.hold ? o.at + HOLD_MIN * 60000 : 0 });
+/* a website pick-up order nobody paid for: cancelled once HOLD_MIN minutes pass without a reference number */
+async function expireHeld(o, key) {
+  if (!o || !o.hold || o.payRef || o.paid || o.status !== "new" || Date.now() - o.at < HOLD_MIN * 60000) return false;
+  o.status = "cancelled"; o.expired = true; o.updated = Date.now();
+  if (o.discount && !o.rewardBack) { o.rewardBack = true; try { await giveRewardBack(o); } catch (e) { console.error("reward", e); } }
+  await orders().setJSON(key, o);
+  return true;
+}
 
 /* ---------- live updates ----------
    Every change to orders or table requests bumps a tiny per-day version (screens can check it cheaply)
@@ -263,6 +275,9 @@ async function createOrder(req, counter = false) {
   if (phone && !/^(\+?63|0)9\d{9}$/.test(phone.replace(/[\s-]/g, ""))) return bad("phone");
   const pay = PAYS[b.pay] ? b.pay : null;
   if (!pay) return bad("pay");
+  const online = !counter && mode === "takeout"; /* website pick-up: pay online first */
+  if (online && pay === "counter") return bad("pay_online");
+  if (online && !(((menu.shop || {}).pay || {})[pay] || {}).number) return bad("pay_setup");
   const time = str(b.time, 30) || "ASAP";
   const note = str(b.note, 200);
   if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 40) return bad("lines");
@@ -325,6 +340,7 @@ async function createOrder(req, counter = false) {
     mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table: mode === "dine" ? table : "",
     when: mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : counter ? "Counter" : `Pick up ${time}`, name, phone, pay, payL: PAYS[pay], note, lines, subtotal, discount, total,
     ...(counter ? { src: "counter" } : {}),
+    ...(online ? { online: true, hold: true } : {}),
   };
   await orders().setJSON(`${day}/${uuid}`, order);
   await changed(day, order.id);
@@ -359,13 +375,18 @@ async function giveRewardBack(o) {
 async function listDay(day) {
   const st = orders();
   const { blobs } = await st.list({ prefix: `${day}/` });
-  return (await Promise.all(blobs.map((x) => st.get(x.key, { type: "json" })))).filter(Boolean);
+  const list = (await Promise.all(blobs.map((x) => st.get(x.key, { type: "json" })))).filter(Boolean);
+  let expired = 0;
+  for (const o of list) if (o.hold && (await expireHeld(o, keyFor(o.id)))) expired++;
+  if (expired) await changed(day);
+  return list;
 }
 function summarize(list) {
   const pay = () => ({ n: 0, s: 0, paid: 0 });
   const s = { orders: 0, cancelled: 0, sales: 0, discount: 0, unpaid: 0, pay: { counter: pay(), gcash: pay(), maya: pay() }, mode: { dine: { n: 0, s: 0 }, takeout: { n: 0, s: 0 } }, hours: Array.from({ length: 24 }, () => ({ n: 0, s: 0 })), items: {}, phones: [], tables: {} };
   for (const o of list) {
     if (o.status === "cancelled") { s.cancelled++; continue; }
+    if (o.hold) { s.held = (s.held || 0) + 1; continue; } /* not a sale until the payment is confirmed */
     s.orders++; s.sales += o.total; s.discount += o.discount || 0;
     if (o.sp) { s.sp = s.sp || { n: 0, disc: 0, vatEx: 0 }; s.sp.n++; s.sp.disc += o.sp.disc; s.sp.vatEx += o.sp.vatEx; }
     const p = s.pay[o.pay] || (s.pay[o.pay] = pay()); p.n++; p.s += o.total; if (o.paid) p.paid += o.total; else s.unpaid += o.total;
@@ -567,6 +588,7 @@ export async function handle(req) {
       const st = orders();
       const o = await st.get(key, { type: "json" });
       if (!o) return bad("not_found", 404);
+      if (await expireHeld(o, key)) await changed(key.slice(0, 10), o.id);
       if (!parts[2] && method === "GET") {
         return json(publicView(o));
       }
@@ -582,7 +604,7 @@ export async function handle(req) {
         return json(publicView(o));
       }
       if (parts[2] === "payref" && method === "POST") {
-        if (o.paid || o.pay === "counter") return bad("not_allowed");
+        if (o.paid || o.pay === "counter" || o.status === "cancelled") return bad("not_allowed");
         const b = await req.json().catch(() => ({}));
         const ref = str(b.ref, 40);
         if (ref.length < 4) return bad("bad_ref");
@@ -643,7 +665,8 @@ export async function handle(req) {
       if (parts[1] === "orders" && !parts[2] && method === "GET") {
         const q = url.searchParams.get("day") || "";
         const day = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : manilaDay();
-        const list = await listDay(day);
+        let list = await listDay(day);
+        if (role === "kitchen") list = list.filter((o) => !o.hold); /* the kitchen only sees pick-up orders once they're paid */
         list.sort((a, b) => b.at - a.at);
         const rq = await shop().get(`requests/${day}`, { type: "json" });
         return json({ day, orders: list, requests: ((rq && rq.list) || []).filter((r) => !r.done) });
@@ -656,6 +679,9 @@ export async function handle(req) {
         const o = await st.get(key, { type: "json" });
         if (!o) return bad("not_found", 404);
         const b = await req.json().catch(() => ({}));
+        if (o.hold && role === "kitchen") return bad("not_found", 404);
+        /* a pick-up order waiting for its GCash/Maya payment can't be started until the payment is confirmed */
+        if (o.hold && b.paid !== true && ["prep", "ready", "done"].includes(b.status)) return bad("not_confirmed", 409);
         const wasReady = o.status === "ready";
         if (STATUSES.includes(b.status)) o.status = b.status;
         const becameReady = o.status === "ready" && !wasReady;
@@ -673,6 +699,8 @@ export async function handle(req) {
           }
           if (!b.paid && o.sp) { o.total = o.sp.base; delete o.sp; }
           o.paid = b.paid;
+          if (b.paid && o.hold) { delete o.hold; o.confirmedAt = Date.now(); } /* payment checked: now it goes to the kitchen */
+          if (!b.paid && o.online && o.status === "new" && !o.hold) { o.hold = true; delete o.confirmedAt; } /* payment turned out wrong: back to waiting */
           if (b.paid) {
             o.paidAt = Date.now();
             // running receipt number, kept if the order is marked unpaid and paid again
