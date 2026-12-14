@@ -544,3 +544,6 @@ body[data-role=kitchen] .ohead h1{color:#fff}
 .nname{font-weight:600}.nname .chipst{margin-left:4px}
 .nadd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.nadd select{max-width:260px;padding:9px 10px}
 @media(max-width:640px){.urow.nrow{grid-template-columns:1fr 110px 44px}.urow.nrow .nname{grid-column:1/-1}}
+.urow.nhead{margin:4px 0 0}.urow.nhead span{font-size:12px;font-weight:800;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.nwarn{margin:4px 0 8px}
+@media(max-width:640px){.urow.nhead{display:none}}

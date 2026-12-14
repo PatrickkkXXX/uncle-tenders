@@ -179,13 +179,19 @@ const menuFlavors = () => (UT.menu.flavors || []).filter((f) => f !== "Original"
 const menuDips = () => [...new Set([...(UT.menu.dips || []).map((d) => (Array.isArray(d) ? d[0] : d)), ...UT.menu.items.flatMap((i) => i.dipList || [])])]; /* includes item-only dips like the churros' Chocolate and Caramel */
 /* one row per flavor or dip: name, which stock item, amount, remove; then "add" for menu names not in the list */
 function namedRows(map, kind, onMenu, word) {
-  const I = byIng(), list = onMenu(), sel = (v, extra) => `<select ${extra}>${INV.items.map((i) => `<option value="${esc(i.id)}" ${i.id === v ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select>`;
-  const rows = Object.entries(map).map(([n, v]) => `<div class="urow nrow"><span class="nname">${esc(n)}${list.includes(n) ? "" : ' <span class="chipst out">not on the menu</span>'}</span>
+  const I = byIng(), list = onMenu();
+  /* if the stock item it used was deleted, say so instead of showing the first item in the list */
+  const sel = (v, extra) => `<select ${extra}>${I[v] ? "" : '<option value="" selected>Choose a stock item…</option>'}${INV.items.map((i) => `<option value="${esc(i.id)}" ${i.id === v ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select>`;
+  const head = `<div class="urow nrow nhead"><span>${word === "flavor" ? "Flavor" : "Dip"}</span><span>Stock item it uses</span><span>${word === "flavor" ? "Per piece" : "Per cup"}</span><span></span></div>`;
+  const rows = Object.entries(map).map(([n, v]) => `<div class="urow nrow"><span class="nname">${esc(n)}${list.includes(n) ? "" : ' <span class="chipst out">not on the menu</span>'}${I[v.ing] ? "" : ' <span class="chipst low">no stock item</span>'}</span>
     ${sel(v.ing, `data-${kind}ing="${esc(n)}" aria-label="Stock item for ${esc(n)}"`)}
-    <div class="inrow" style="grid-template-columns:1fr auto;align-items:center"><input type="text" inputmode="decimal" value="${v.amt}" data-${kind}="${esc(n)}" aria-label="Amount for ${esc(n)}"><span class="backend">${esc((I[v.ing] || {}).unit || "")}</span></div>
-    <button class="x" data-${kind}del="${esc(n)}" aria-label="Remove ${esc(n)}">×</button></div>`).join("") || `<p class="backend">No ${word}s are taken from stock.</p>`;
+    <div class="inrow" style="grid-template-columns:1fr auto;align-items:center"><input type="text" inputmode="decimal" value="${v.amt}" data-${kind}="${esc(n)}" aria-label="Amount for ${esc(n)}"><span class="backend">${esc((I[v.ing] || {}).unit || "—")}</span></div>
+    <button class="x" data-${kind}del="${esc(n)}" aria-label="Remove ${esc(n)}">×</button></div>`).join("");
+  const broken = Object.values(map).filter((v) => !I[v.ing]).length;
+  const tip = broken ? `<p class="lowbar nwarn"><span>${broken} ${word}${broken === 1 ? "" : "s"} point${broken === 1 ? "s" : ""} at a stock item that was deleted, so nothing is taken from stock for ${broken === 1 ? "it" : "them"}. Pick a stock item, or tap × if you don't track ${word === "flavor" ? "sauces" : "dips"}. To track them, first add the ${word === "flavor" ? "sauces" : "dips"} with <b>Add stock item</b>.</span></p>` : "";
+  const body = rows ? tip + head + rows : `<p class="backend">No ${word}s are taken from stock.</p>`;
   const missing = list.filter((n) => !map[n]);
-  return rows + (missing.length ? `<div class="nadd"><select data-${kind}addsel aria-label="Add a ${word}">${missing.map((n) => `<option>${esc(n)}</option>`).join("")}</select><button class="linkb" data-${kind}add>+ Add ${word}</button></div>` : "");
+  return body + (missing.length ? `<div class="nadd"><select data-${kind}addsel aria-label="Add a ${word}">${missing.map((n) => `<option>${esc(n)}</option>`).join("")}</select><button class="linkb" data-${kind}add>+ Add ${word}</button></div>` : "");
 }
 const guessItem = (prefix, n) => { const id = prefix + n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); return (INV.items.find((i) => i.id === id) || INV.items.find((i) => i.group === (prefix === "sauce-" ? "Sauces" : "Dips")) || INV.items[0]).id; };
 const arrFor = (p) => (p === "perPiece" ? UREC.perPiece : p === "takeoutOrder" ? UREC.takeoutOrder : p === "r.all" ? UREC.recipes[USEL].all : UREC.recipes[USEL].takeout);
