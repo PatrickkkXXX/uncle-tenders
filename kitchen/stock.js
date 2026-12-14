@@ -157,12 +157,18 @@ function renderUsage() {
   const ing = INV.items, menu = UT.menu.items, I = byIng();
   const sel = (v, extra = "") => `<select ${extra}>${ing.map((i) => `<option value="${esc(i.id)}" ${i.id === v ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select>`;
   const rows = (arr, path) => (arr || []).map((x, i) => `<div class="urow">${sel(x.ing, `data-p="${path}" data-i="${i}" data-k="ing"`)}<div class="inrow" style="grid-template-columns:1fr auto;align-items:center"><input type="text" inputmode="decimal" value="${x.amt}" data-p="${path}" data-i="${i}" data-k="amt"><span class="backend">${esc((I[x.ing] || {}).unit || "")}</span></div><button class="x" data-del="${path}" data-i="${i}" aria-label="Remove">×</button></div>`).join("") + `<button class="linkb" data-addrow="${path}">+ Add ingredient</button>`;
+  /* sauces and dips: pick the stock item and amount, or × to stop taking it from stock (kept so it can be brought back) */
+  const mapRows = (obj, kind) => {
+    const all = Object.entries(obj || {}), on = all.filter(([, v]) => v.ing), off = all.filter(([, v]) => !v.ing);
+    return (on.length ? on.map(([k, v]) => `<div class="urow urow4"><span>${esc(k)}</span>${sel(v.ing, `data-m="${kind}" data-key="${esc(k)}" data-k="ing"`)}<div class="inrow" style="grid-template-columns:1fr auto;align-items:center"><input type="text" inputmode="decimal" value="${v.amt}" data-m="${kind}" data-key="${esc(k)}" data-k="amt"><span class="backend">${esc((I[v.ing] || {}).unit || "")}</span></div><button class="x" data-mdel="${kind}" data-key="${esc(k)}" aria-label="Don't take ${esc(k)} from stock">×</button></div>`).join("") : `<p class="backend" style="margin:4px 0">None taken from stock.</p>`)
+      + (off.length ? `<p class="backend" style="margin:8px 0 2px">Not taken from stock (tap to add back):</p><div style="display:flex;flex-wrap:wrap;gap:6px">${off.map(([k]) => `<button class="linkb" data-madd="${kind}" data-key="${esc(k)}">+ ${esc(k)}</button>`).join("")}</div>` : "");
+  };
   const r = UREC.recipes[USEL] || (UREC.recipes[USEL] = { all: [], takeout: [] });
   $("#usageBody").innerHTML = `
   <p class="backend" style="margin-top:0">These amounts are taken out of stock for each order. Change them to match your real portions, then tap Save.</p>
   <h4>Every piece of chicken uses</h4>${rows(UREC.perPiece, "perPiece")}
-  <h4 style="margin-top:16px">Sauce per piece of chicken</h4>${Object.entries(UREC.flavors).map(([f, v]) => `<div class="urow"><span>${esc(f)}</span><div class="inrow" style="grid-template-columns:1fr auto;align-items:center"><input type="text" inputmode="decimal" value="${v.amt}" data-fl="${esc(f)}"><span class="backend">${esc((I[v.ing] || {}).unit || "")}</span></div><span></span></div>`).join("")}
-  <h4 style="margin-top:16px">Each dip cup holds</h4>${Object.entries(UREC.dips).map(([d, v]) => `<div class="urow"><span>${esc(d)}</span><div class="inrow" style="grid-template-columns:1fr auto;align-items:center"><input type="text" inputmode="decimal" value="${v.amt}" data-dip="${esc(d)}"><span class="backend">${esc((I[v.ing] || {}).unit || "")}</span></div><span></span></div>`).join("")}
+  <h4 style="margin-top:16px">Sauce per piece of chicken</h4>${mapRows(UREC.flavors, "fl")}
+  <h4 style="margin-top:16px">Each dip cup holds</h4>${mapRows(UREC.dips, "dip")}
   <div class="f" style="margin-top:8px"><label>Each dip also uses one</label>${sel(UREC.dipCup, 'id="uDipCup"')}</div>
   <h4 style="margin-top:16px">Every take-out order also uses</h4>${rows(UREC.takeoutOrder, "takeoutOrder")}
   <h4 style="margin-top:16px">Per menu item</h4>
@@ -172,18 +178,22 @@ function renderUsage() {
   <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn ghost" id="uReset">Undo changes</button><button class="btn" id="uSave">Save usage</button></div>`;
 }
 const byIdMenu = (id) => UT.byId[id] || {};
+const mapFor = (m) => (m === "fl" ? UREC.flavors : UREC.dips);
+/* the stock item a sauce or dip used before, or a guess from its name, so adding it back is one tap */
+const guessIng = (m, key) => { const pre = m === "fl" ? "sauce-" : "dip-", want = pre + key.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), its = INV.items; return (its.find((i) => i.id === want) || its.find((i) => i.id.startsWith(pre)) || its[0] || {}).id || ""; };
 const arrFor = (p) => (p === "perPiece" ? UREC.perPiece : p === "takeoutOrder" ? UREC.takeoutOrder : p === "r.all" ? UREC.recipes[USEL].all : UREC.recipes[USEL].takeout);
 $("#usageBody").addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "uItem") { USEL = t.value; renderUsage(); return; }
   if (t.id === "uDipCup") { UREC.dipCup = t.value; return; }
   if (t.dataset.p) { const a = arrFor(t.dataset.p)[+t.dataset.i]; if (t.dataset.k === "ing") { a.ing = t.value; renderUsage(); } else a.amt = parseFloat(t.value.replace(",", ".")) || 0; }
-  else if (t.dataset.fl) UREC.flavors[t.dataset.fl].amt = parseFloat(t.value.replace(",", ".")) || 0;
-  else if (t.dataset.dip) UREC.dips[t.dataset.dip].amt = parseFloat(t.value.replace(",", ".")) || 0;
+  else if (t.dataset.m) { const v = mapFor(t.dataset.m)[t.dataset.key]; if (t.dataset.k === "ing") { v.ing = t.value; renderUsage(); } else v.amt = parseFloat(t.value.replace(",", ".")) || 0; }
 });
 $("#usageBody").addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.addrow) { arrFor(b.dataset.addrow).push({ ing: INV.items[0].id, amt: 1 }); renderUsage(); }
+  else if (b.dataset.mdel) { const v = mapFor(b.dataset.mdel)[b.dataset.key]; v.was = v.ing; v.ing = ""; renderUsage(); }
+  else if (b.dataset.madd) { const m = b.dataset.madd, v = mapFor(m)[b.dataset.key], ids = new Set(INV.items.map((i) => i.id)); v.ing = ids.has(v.was) ? v.was : guessIng(m, b.dataset.key); if (!(v.amt > 0)) v.amt = m === "fl" ? 0.25 : 1; renderUsage(); }
   else if (b.dataset.del) { arrFor(b.dataset.del).splice(+b.dataset.i, 1); renderUsage(); }
   else if (b.id === "uReset") { UREC = null; renderUsage(); }
   else if (b.id === "uSave") {

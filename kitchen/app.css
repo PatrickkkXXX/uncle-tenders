@@ -280,6 +280,8 @@ textarea{min-height:64px;resize:vertical}
 .sacts .btn{min-height:40px;font-size:14px;padding:0 12px}
 .urow{display:grid;grid-template-columns:minmax(0,1fr) 110px 44px;gap:8px;align-items:center;margin:6px 0}
 .urow input,.urow select{padding:9px 10px}
+.urow4{grid-template-columns:minmax(90px,1fr) minmax(0,1.3fr) 110px 44px}
+@media (max-width:560px){.urow4{grid-template-columns:minmax(0,1fr) 110px 44px}.urow4>span{grid-column:1/-1;font-weight:600;margin-top:4px}}
 .logrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
 .logrow .neg{color:var(--red);font-weight:800}.logrow .pos{color:var(--ok);font-weight:800}
 .modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(25,8,5,.55)}

@@ -1168,8 +1168,10 @@ export async function handle(req) {
           if (b.recipes && typeof b.recipes === "object") for (const [k, v] of Object.entries(b.recipes)) inv.recipes[k] = { all: clean(v.all), takeout: clean(v.takeout) };
           if (b.perPiece) inv.perPiece = clean(b.perPiece);
           if (b.takeoutOrder) inv.takeoutOrder = clean(b.takeoutOrder);
-          if (b.flavors && typeof b.flavors === "object") for (const [f, v] of Object.entries(b.flavors)) if (v && ids.has(v.ing)) inv.flavors[f] = { ing: v.ing, amt: Math.max(0, Number(v.amt) || 0) };
-          if (b.dips && typeof b.dips === "object") for (const [d, v] of Object.entries(b.dips)) if (v && ids.has(v.ing)) inv.dips[d] = { ing: v.ing, amt: Math.max(0, Number(v.amt) || 0) };
+          /* ing "" = not taken from stock; the entry stays so a menu save doesn't add it back */
+          const one = (v) => (v && v.ing === "" ? { ing: "", amt: 0 } : v && ids.has(v.ing) ? { ing: v.ing, amt: Math.max(0, Math.round(Number(v.amt) * 1000) / 1000 || 0) } : null);
+          if (b.flavors && typeof b.flavors === "object") for (const [f, v] of Object.entries(b.flavors)) { const c = one(v); if (c && inv.flavors[f]) inv.flavors[f] = c; }
+          if (b.dips && typeof b.dips === "object") for (const [d, v] of Object.entries(b.dips)) { const c = one(v); if (c && inv.dips[d]) inv.dips[d] = c; }
           if (typeof b.dipCup === "string" && (ids.has(b.dipCup) || b.dipCup === "")) inv.dipCup = b.dipCup;
           inv.sample = false;
         });
