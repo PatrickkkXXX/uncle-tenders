@@ -539,3 +539,8 @@ body[data-role=kitchen] .ohead h1{color:#fff}
 .kfam{margin:4px 0;font-weight:800;color:#231511;font-size:14px}
 .kt .kno{white-space:nowrap}
 .ksame{margin:4px 0;font-weight:800;color:#a3170f;font-size:14px}
+/* stock usage: sauce and dip rows (name, stock item, amount, remove) */
+.urow.nrow{grid-template-columns:minmax(120px,1fr) minmax(140px,1.2fr) 110px 44px}
+.nname{font-weight:600}.nname .chipst{margin-left:4px}
+.nadd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.nadd select{max-width:260px;padding:9px 10px}
+@media(max-width:640px){.urow.nrow{grid-template-columns:1fr 110px 44px}.urow.nrow .nname{grid-column:1/-1}}

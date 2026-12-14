@@ -106,8 +106,9 @@ async function syncMenuStock(req, clean, upgrade = false) {
     });
     await updateInventory(req, (inv) => {
             const has = (id) => inv.items.some((x) => x.id === id);
-            for (const f of clean.flavors) if (f !== "Original" && !inv.flavors[f]) { const id = "sauce-" + slug(f); if (!has(id)) inv.items.push({ id, name: f + " sauce", group: "Sauces", unit: "oz", qty: 0, low: 16, full: 64, tracked: false }); inv.flavors[f] = { ing: id, amt: 0.25 }; }
-            for (const [d] of clean.dips) if (!inv.dips[d]) { const id = "dip-" + slug(d); if (!has(id)) inv.items.push({ id, name: d + " dip", group: "Dips", unit: "oz", qty: 0, low: 16, full: 64, tracked: false }); inv.dips[d] = { ing: id, amt: 1 }; }
+            const offF = new Set(inv.noFlavor || []), offD = new Set(inv.noDip || []); /* flavors and dips the owner removed from stock tracking */
+            for (const f of clean.flavors) if (f !== "Original" && !inv.flavors[f] && !offF.has(f)) { const id = "sauce-" + slug(f); if (!has(id)) inv.items.push({ id, name: f + " sauce", group: "Sauces", unit: "oz", qty: 0, low: 16, full: 64, tracked: false }); inv.flavors[f] = { ing: id, amt: 0.25 }; }
+            for (const [d] of clean.dips) if (!inv.dips[d] && !offD.has(d)) { const id = "dip-" + slug(d); if (!has(id)) inv.items.push({ id, name: d + " dip", group: "Dips", unit: "oz", qty: 0, low: 16, full: 64, tracked: false }); inv.dips[d] = { ing: id, amt: 1 }; }
           });
   } catch (e) { console.error("menu->stock", e); }
 }
@@ -1157,7 +1158,16 @@ export async function handle(req) {
         return json({ inv });
       }
       if (parts[1] === "stock" && parts[2] === "item" && parts[3] && method === "DELETE") {
-        const inv = await updateInventory(req, (inv) => { inv.items = inv.items.filter((x) => x.id !== parts[3]); });
+        const inv = await updateInventory(req, (inv) => {
+          const gone = parts[3];
+          inv.items = inv.items.filter((x) => x.id !== gone);
+          /* also drop every use of it, so no flavor, dip or recipe points at an item that no longer exists */
+          const keep = (arr) => (arr || []).filter((x) => x.ing !== gone);
+          inv.perPiece = keep(inv.perPiece); inv.takeoutOrder = keep(inv.takeoutOrder);
+          for (const r of Object.values(inv.recipes || {})) { r.all = keep(r.all); r.takeout = keep(r.takeout); }
+          for (const [key, off] of [["flavors", "noFlavor"], ["dips", "noDip"]]) for (const [n, v] of Object.entries(inv[key] || {})) if (v.ing === gone) { delete inv[key][n]; inv[off] = [...new Set([...(inv[off] || []), n])].slice(-100); }
+          if (inv.dipCup === gone) inv.dipCup = "";
+        });
         return json({ inv });
       }
       if (parts[1] === "stock" && parts[2] === "usage" && method === "PUT") {
@@ -1168,8 +1178,18 @@ export async function handle(req) {
           if (b.recipes && typeof b.recipes === "object") for (const [k, v] of Object.entries(b.recipes)) inv.recipes[k] = { all: clean(v.all), takeout: clean(v.takeout) };
           if (b.perPiece) inv.perPiece = clean(b.perPiece);
           if (b.takeoutOrder) inv.takeoutOrder = clean(b.takeoutOrder);
-          if (b.flavors && typeof b.flavors === "object") for (const [f, v] of Object.entries(b.flavors)) if (v && ids.has(v.ing)) inv.flavors[f] = { ing: v.ing, amt: Math.max(0, Number(v.amt) || 0) };
-          if (b.dips && typeof b.dips === "object") for (const [d, v] of Object.entries(b.dips)) if (v && ids.has(v.ing)) inv.dips[d] = { ing: v.ing, amt: Math.max(0, Number(v.amt) || 0) };
+          /* sauce per flavor and amount per dip: the list sent is the whole list, so a row left out is removed.
+             Removed names are remembered so saving the menu doesn't add them back. */
+          const replaceMap = (sent, key, offKey) => {
+            if (!sent || typeof sent !== "object") return;
+            const next = {};
+            for (const [n, v] of Object.entries(sent)) { const name = str(n, 40); if (name && v && ids.has(v.ing)) next[name] = { ing: v.ing, amt: Math.max(0, Math.round(Number(v.amt) * 1000) / 1000 || 0) }; }
+            const gone = Object.keys(inv[key] || {}).filter((n) => !(n in next));
+            inv[offKey] = [...new Set([...(inv[offKey] || []).filter((n) => !(n in next)), ...gone])].slice(-100);
+            inv[key] = next;
+          };
+          replaceMap(b.flavors, "flavors", "noFlavor");
+          replaceMap(b.dips, "dips", "noDip");
           if (typeof b.dipCup === "string" && (ids.has(b.dipCup) || b.dipCup === "")) inv.dipCup = b.dipCup;
           inv.sample = false;
         });
