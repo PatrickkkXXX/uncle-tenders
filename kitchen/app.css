@@ -547,3 +547,6 @@ body[data-role=kitchen] .ohead h1{color:#fff}
 .urow.nhead{margin:4px 0 0}.urow.nhead span{font-size:12px;font-weight:800;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 .nwarn{margin:4px 0 8px}
 @media(max-width:640px){.urow.nhead{display:none}}
+/* cash drawer: expenses paid from the drawer */
+.brow.exp{border-left-color:var(--gold)}
+#hdrExpense{margin-right:8px}

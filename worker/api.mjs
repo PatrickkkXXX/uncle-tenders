@@ -858,11 +858,34 @@ export async function handle(req) {
         const view = async (doc) => {
           const list = await listDay(qd), cashSales = Math.round(((summarize(list).via || {}).cash || 0) * 100) / 100;
           const out = doc.borrowed.filter((x) => !x.returned).reduce((a, x) => a + x.amt, 0);
-          const expected = Math.round(((doc.opening ? doc.opening.amt : 0) + cashSales - out) * 100) / 100;
-          return { day: qd, today, role, ...doc, cashSales, borrowedOut: out, borrowedTotal: doc.borrowed.reduce((a, x) => a + x.amt, 0), expected, diff: doc.closing ? Math.round((doc.closing.amt - expected) * 100) / 100 : null };
+          /* things bought with drawer money: saved as expenses, and taken off what should be in the drawer */
+          const expenses = ((await shop().get("expenses", { type: "json" })) || { list: [] }).list.filter((e) => e.src === "drawer" && e.date === qd);
+          const spent = Math.round(expenses.reduce((a, e) => a + e.amt, 0) * 100) / 100;
+          const expected = Math.round(((doc.opening ? doc.opening.amt : 0) + cashSales - out - spent) * 100) / 100;
+          return { day: qd, today, role, ...doc, cashSales, borrowedOut: out, borrowedTotal: doc.borrowed.reduce((a, x) => a + x.amt, 0), expenses, spent, cats: EXP_CATS, expected, diff: doc.closing ? Math.round((doc.closing.amt - expected) * 100) / 100 : null };
         };
         if (!parts[2] && method === "GET") return json(await view((await shop().get(key, { type: "json" })) || INIT));
         const b = method === "DELETE" ? {} : (await req.json().catch(() => null)) || {};
+        /* expense paid with money from the drawer (buying something right away) */
+        if (parts[2] === "expense") {
+          const doc = (await shop().get(key, { type: "json" })) || INIT;
+          if (doc.closing && role !== "owner") return bad("closed", 409);
+          const now = Date.now(), name = who(b);
+          let item = null, gone = null;
+          if (!parts[3] && method === "POST") {
+            const amt = money(b.amt); if (!amt) return bad("amount");
+            const desc = str(b.desc, 80); if (!desc) return bad("desc");
+            item = { id: randomUUID().slice(0, 8), date: qd, cat: EXP_CATS.includes(b.cat) ? b.cat : "Other", desc, amt, status: "paid", due: "", repeat: false, paidAt: now, src: "drawer", by: name, note: str(b.note, 120) };
+            await casJSON(shop(), "expenses", (d) => { d.list.unshift(item); if (d.list.length > 5000) d.list.length = 5000; }, { list: [] });
+          } else if (parts[3] && method === "DELETE") {
+            await casJSON(shop(), "expenses", (d) => { const e = d.list.find((x) => x.id === parts[3] && x.src === "drawer" && x.date === qd); if (!e) return false; gone = e; d.list = d.list.filter((x) => x !== e); }, { list: [] });
+            if (!gone) return bad("not_found", 404);
+          } else return bad("not_found", 404);
+          const r = await casJSON(shop(), key, (d) => {
+            d.log = [...(d.log || []), { at: now, by: role, name, what: item ? `Expense from the drawer: ${item.desc} ${item.amt}` : `Removed expense: ${gone.desc} ${gone.amt}` }].slice(-200);
+          }, INIT);
+          return json(await view(r.data));
+        }
         let err = "";
         const r = await casJSON(shop(), key, async (d) => {
           const now = Date.now(), name = who(b);
