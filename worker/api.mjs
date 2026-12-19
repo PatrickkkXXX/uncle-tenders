@@ -980,7 +980,8 @@ export async function handle(req) {
         const pinHash = (id, pin) => createHash("sha256").update(`ut-staff:${id}:${pin}`).digest("hex");
         const sameHash = (a, b) => { try { return !!a && !!b && timingSafeEqual(Buffer.from(a), Buffer.from(b)); } catch (e) { return false; } };
         const staffDoc = async () => (await st.get("staff", { type: "json" })) || { list: [], mgr: "" };
-        const pub = (x) => ({ id: x.id, name: x.name, role: x.role || "", rateType: x.rateType || "day", rate: x.rate || 0, active: x.active !== false, hasPin: !!x.pin });
+        const pub = (x) => ({ id: x.id, name: x.name, role: x.role || "", rateType: x.rateType || "day", rate: x.rate || 0, otRate: x.otRate ?? null, active: x.active !== false, hasPin: !!x.pin });
+        const otOf = (d) => ({ rate: (d.ot && d.ot.rate) || 0, after: (d.ot && d.ot.after) || 8 });
         const monthOf = (t) => manilaDay(t).slice(0, 7);
         const prevMonth = (m) => { const d = new Date(m + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
         const monthsBetween = (a, b) => { const out = []; let m = a; while (m <= b && out.length < 13) { out.push(m); const d = new Date(m + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); m = d.toISOString().slice(0, 7); } return out; };
@@ -993,8 +994,10 @@ export async function handle(req) {
         const slow = () => new Promise((r) => setTimeout(r, 900));
 
         if (parts[1] === "staff" && !parts[2] && method === "GET") {
-          const d = await staffDoc();
-          return json({ staff: d.list.filter((x) => x.active !== false).map(pub), mgrSet: !!d.mgr, open: await openShifts(), now: Date.now() });
+          const d = await staffDoc(), today = manilaDay(), worked = {};
+          const log = ((await st.get(`attend/${monthOf(Date.now())}`, { type: "json" })) || { log: [] }).log;
+          for (const x of log) if (x.out && manilaDay(x.in) === today) worked[x.staff] = (worked[x.staff] || 0) + (x.out - x.in);
+          return json({ staff: d.list.filter((x) => x.active !== false).map(pub), mgrSet: !!d.mgr, open: await openShifts(), today: worked, ot: otOf(d), now: Date.now() });
         }
         /* time in or out */
         if (parts[1] === "clock" && method === "POST") {
@@ -1041,16 +1044,24 @@ export async function handle(req) {
           const pin = b.pin === undefined || b.pin === "" ? null : String(b.pin);
           if (pin !== null && !/^\d{4,6}$/.test(pin)) return bad("pin_format");
           const rate = Math.max(0, Math.min(100000, Math.round(Number(b.rate) * 100) / 100 || 0)), rateType = b.rateType === "hour" ? "hour" : "day";
+          const otRate = b.otRate === null || b.otRate === undefined || b.otRate === "" ? null : Math.max(0, Math.min(100000, Math.round(Number(b.otRate) * 100) / 100 || 0));
           let saved = null;
           const r = await casJSON(st, "staff", (doc) => {
             let x = b.id && doc.list.find((y) => y.id === b.id);
             if (!x) { if (pin === null) return false; x = { id: randomUUID().slice(0, 8), active: true }; doc.list.push(x); }
-            Object.assign(x, { name, role: str(b.role, 30), rate, rateType, active: b.active !== false });
+            Object.assign(x, { name, role: str(b.role, 30), rate, rateType, otRate, active: b.active !== false });
             if (pin !== null) x.pin = pinHash(x.id, pin);
             saved = x;
           }, { list: [], mgr: "" });
           if (r.skipped) return bad("pin_required");
           return json({ staff: r.data.list.filter((x) => x.active !== false).map(pub), saved: pub(saved) });
+        }
+        /* overtime: default pay per overtime hour, and after how many hours in a day overtime starts */
+        if (parts[1] === "staff" && parts[2] === "ot" && method === "PUT") {
+          const b = await req.json().catch(() => ({}));
+          const rate = Math.max(0, Math.min(100000, Math.round(Number(b.rate) * 100) / 100 || 0)), after = Math.max(1, Math.min(16, Math.round(Number(b.after) * 4) / 4 || 8));
+          const r = await casJSON(st, "staff", (doc) => { doc.ot = { rate, after }; }, { list: [], mgr: "" });
+          return json({ ot: otOf(r.data) });
         }
         if (parts[1] === "staff" && parts[2] && method === "DELETE") {
           const r = await casJSON(st, "staff", (doc) => { const x = doc.list.find((y) => y.id === parts[2]); if (!x) return false; x.active = false; }, { list: [], mgr: "" });
@@ -1067,7 +1078,7 @@ export async function handle(req) {
           for (const [m, d] of docs) for (const x of d.log) { const day = manilaDay(x.in); if (day >= from && day <= to) shifts.push({ ...x, month: m, day }); }
           shifts.sort((a, b) => a.in - b.in);
           const d = await staffDoc();
-          return json({ from, to, shifts, staff: d.list.map(pub), now: Date.now() });
+          return json({ from, to, shifts, staff: d.list.map(pub), ot: otOf(d), now: Date.now() });
         }
         /* fix a shift (forgot to time out, wrong time) or add one by hand */
         if (parts[1] === "attendance" && method === "PUT") {

@@ -3,7 +3,7 @@
 (() => {
 const { esc, peso, dayKey, clock } = UT;
 const $ = (s) => document.querySelector(s);
-let K = null, D = { staff: [], open: {}, mgrSet: false }, MGR = "", idleT = 0, RANGE = "week", A = null;
+let K = null, D = { staff: [], open: {}, today: {}, ot: { rate: 0, after: 8 }, mgrSet: false }, MGR = "", idleT = 0, RANGE = "week", A = null;
 const MOD = () => $("#smodal"), BOX = () => $("#smbox");
 const closeM = () => { MOD().hidden = true; };
 const openM = (html) => { BOX().innerHTML = html; MOD().hidden = false; };
@@ -35,10 +35,11 @@ function renderClock() {
   const g = $("#clockGrid"), inNow = D.staff.filter((s) => D.open[s.id]).length;
   $("#clockSub").textContent = D.staff.length ? `${inNow} of ${D.staff.length} on shift now. Tap your name, then type your PIN.` : "";
   if (!D.staff.length) { g.innerHTML = `<p class="backend">No employees yet. ${$("#mgrBody") ? "The manager adds them below in <b>Manager</b>." : "The owner adds them on the owner page, under <b>Staff</b>."}</p>`; return; }
-  g.innerHTML = D.staff.map((s) => { const o = D.open[s.id], long = o && Date.now() - o.in > 16 * 3600e3;
+  const td = dayKey(Date.now()), today = (s, o) => ((D.today || {})[s.id] || 0) + (o && dayKey(o.in) === td && Date.now() - o.in < 16 * 3600e3 ? Date.now() - o.in : 0);
+  g.innerHTML = D.staff.map((s) => { const o = D.open[s.id], long = o && Date.now() - o.in > 16 * 3600e3, t = today(s, o);
     return `<button class="ctile ${o ? "in" : ""} ${long ? "warn" : ""}" data-clock="${esc(s.id)}"><span class="av">${esc(initials(s.name))}</span><b>${esc(s.name)}</b>${s.role ? `<small>${esc(s.role)}</small>` : ""}
       <span class="cst">${o ? `<i></i>On shift since ${clock(o.in)}<br><span data-since="${o.in}">${dur(Date.now() - o.in)}</span>${long ? "<br>Forgot to time out?" : ""}` : "Off"}</span>
-      <span class="cgo">${o ? "Time out" : "Time in"}</span></button>`; }).join("");
+      ${t ? `<small class="ctoday">Today: ${dur(t)}</small>` : ""}<span class="cgo">${o ? "Time out" : "Time in"}</span></button>`; }).join("");
 }
 $("#clockGrid").addEventListener("click", (e) => { const b = e.target.closest("[data-clock]"); if (b) pinPad(D.staff.find((s) => s.id === b.dataset.clock)); });
 
@@ -104,18 +105,28 @@ function renderMgr() {
     <div class="panel inner"><div class="phead"><h3>Employees</h3><button class="btn sm" id="empAdd">Add employee</button></div><div id="empList"></div></div>
     <div class="panel inner"><div class="phead"><h3>Timesheet and pay</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm ghost" id="shAdd">Add a shift</button><button class="btn sm ghost" id="tsDl">Download Excel</button></div></div>
       <div class="chips" id="tsRange" style="margin-bottom:10px">${[["week", "This week"], ["lastweek", "Last week"], ["half", "1st–15th"], ["half2", "16th–end"], ["month", "This month"], ["lastmonth", "Last month"]].map(([k, l]) => `<button class="chip" data-r="${k}" aria-pressed="${RANGE === k}">${l}</button>`).join("")}</div>
+      <div class="otbar"><b>Overtime</b><label>Pay per OT hour ₱ <input id="otRate" type="text" inputmode="decimal" value="${D.ot ? D.ot.rate || "" : ""}" placeholder="0"></label><label>Starts after <input id="otAfter" type="text" inputmode="decimal" value="${D.ot ? D.ot.after : 8}"> hours a day</label><button class="btn sm" id="otSave">Save</button><span class="backend" id="otMsg"></span></div>
       <div id="tsBody"><p class="backend">Loading…</p></div></div>`;
   $("#mgrLock").onclick = lock;
   $("#mgrChange").onclick = changeMgr;
   $("#empAdd").onclick = () => empDialog(null);
   $("#shAdd").onclick = () => shiftDialog(null);
   $("#tsDl").onclick = download;
+  const otLive = () => { if (!A) return; A.ot = { rate: Number($("#otRate").value.replace(/[₱,\s]/g, "")) || 0, after: Number($("#otAfter").value) || 8 }; $("#otMsg").textContent = "Not saved yet"; renderTs(); };
+  $("#otRate").oninput = otLive; $("#otAfter").oninput = otLive;
+  $("#otSave").onclick = async () => {
+    const rate = $("#otRate").value.replace(/[₱,\s]/g, ""), after = $("#otAfter").value.trim();
+    if (rate && !(Number(rate) >= 0)) return ($("#otMsg").textContent = "Type the peso amount, like 80.");
+    if (!(Number(after) >= 1 && Number(after) <= 16)) return ($("#otMsg").textContent = "Hours must be 1 to 16.");
+    try { const r = await call("staff/ot", { method: "PUT", body: { rate: Number(rate) || 0, after: Number(after) } }); D.ot = r.ot; if (A) A.ot = r.ot; $("#otMsg").textContent = "Saved"; K.toast("Overtime saved"); renderTs(); renderEmp(); }
+    catch (e) { if (e.code === "mgr") return lock(); $("#otMsg").textContent = "Could not save."; }
+  };
   $("#tsRange").onclick = (e) => { const b = e.target.closest("[data-r]"); if (!b) return; RANGE = b.dataset.r; document.querySelectorAll("#tsRange [data-r]").forEach((x) => x.setAttribute("aria-pressed", x === b)); loadTs(); };
   renderEmp(); loadTs();
 }
 function renderEmp() {
   const el = $("#empList"); if (!el) return;
-  el.innerHTML = D.staff.length ? `<div class="scroll"><table class="dt"><thead><tr><th>Name</th><th>Job</th><th class="n">Pay rate</th><th></th></tr></thead><tbody>${D.staff.map((s) => `<tr><td><b>${esc(s.name)}</b>${s.hasPin ? "" : ' <span class="chipst low">no PIN</span>'}</td><td>${esc(s.role)}</td><td class="n">${s.rate ? `${peso(s.rate)} / ${s.rateType === "hour" ? "hour" : "day"}` : "–"}</td><td class="n"><button class="linkb" data-edit="${esc(s.id)}">Edit</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="backend">No employees yet. Tap Add employee.</p>';
+  el.innerHTML = D.staff.length ? `<div class="scroll"><table class="dt"><thead><tr><th>Name</th><th>Job</th><th class="n">Pay rate</th><th class="n">Overtime</th><th></th></tr></thead><tbody>${D.staff.map((s) => `<tr><td><b>${esc(s.name)}</b>${s.hasPin ? "" : ' <span class="chipst low">no PIN</span>'}</td><td>${esc(s.role)}</td><td class="n">${s.rate ? `${peso(s.rate)} / ${s.rateType === "hour" ? "hour" : "day"}` : "–"}</td><td class="n">${s.otRate !== null && s.otRate !== undefined ? `${peso(s.otRate)} / h` : `<span class="backend">default</span>`}</td><td class="n"><button class="linkb" data-edit="${esc(s.id)}">Edit</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="backend">No employees yet. Tap Add employee.</p>';
   el.onclick = (e) => { const b = e.target.closest("[data-edit]"); if (b) empDialog(D.staff.find((s) => s.id === b.dataset.edit)); };
 }
 function empDialog(s) {
@@ -124,13 +135,14 @@ function empDialog(s) {
     <div class="f"><label for="eRole">Job <small class="backend">optional, like Cook or Cashier</small></label><input id="eRole" type="text" maxlength="30" value="${esc(s ? s.role : "")}"></div>
     <div class="formgrid"><div class="f"><label for="eType">Paid</label><select id="eType"><option value="day" ${!s || s.rateType !== "hour" ? "selected" : ""}>Per day</option><option value="hour" ${s && s.rateType === "hour" ? "selected" : ""}>Per hour</option></select></div>
     <div class="f"><label for="eRate">Rate (₱)</label><input id="eRate" type="text" inputmode="decimal" value="${s && s.rate ? s.rate : ""}" placeholder="e.g. 500"></div></div>
+    <div class="f"><label for="eOt">Overtime pay per hour (₱) <small class="backend">leave empty to use the shop default (${peso(D.ot ? D.ot.rate : 0)}/h)</small></label><input id="eOt" type="text" inputmode="decimal" value="${s && s.otRate !== null && s.otRate !== undefined ? s.otRate : ""}" placeholder="Default"></div>
     <div class="f"><label for="ePin">${s ? "New PIN <small class=\"backend\">leave empty to keep the old one</small>" : "PIN (4 to 6 numbers)"}</label><input id="ePin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div>
     <p class="backend" style="margin-top:0">Give the PIN to the employee privately. They type it to time in and out.</p>
     <p class="perr" id="eErr"></p>
     <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${s ? '<button class="btn ghost" id="eDel" style="color:#a3170f">Remove employee</button>' : "<span></span>"}<span style="display:flex;gap:8px"><button class="btn ghost" id="eCancel">Cancel</button><button class="btn" id="eSave">Save</button></span></div>`);
   $("#eCancel").onclick = closeM;
   $("#eSave").onclick = async () => {
-    const body = { id: s && s.id, name: $("#eName").value.trim(), role: $("#eRole").value.trim(), rateType: $("#eType").value, rate: $("#eRate").value.replace(/[₱,\s]/g, ""), pin: $("#ePin").value.trim() };
+    const body = { id: s && s.id, name: $("#eName").value.trim(), role: $("#eRole").value.trim(), rateType: $("#eType").value, rate: $("#eRate").value.replace(/[₱,\s]/g, ""), otRate: $("#eOt").value.replace(/[₱,\s]/g, "") === "" ? null : $("#eOt").value.replace(/[₱,\s]/g, ""), pin: $("#ePin").value.trim() };
     if (!body.name) return ($("#eErr").textContent = "Type a name.");
     if (!s && !/^\d{4,6}$/.test(body.pin)) return ($("#eErr").textContent = "Give them a PIN of 4 to 6 numbers.");
     if (body.pin && !/^\d{4,6}$/.test(body.pin)) return ($("#eErr").textContent = "The PIN must be 4 to 6 numbers.");
@@ -176,23 +188,29 @@ function sumUp() {
   const people = A.staff.filter((x) => by[x.id] || x.active).map((x) => {
     const p = by[x.id] || { ms: 0, days: {}, open: 0, flag: 0 }, dayMs = Object.values(p.days);
     const full = dayMs.filter((m) => m >= 4 * 3600e3).length, half = dayMs.filter((m) => m >= 3600e3 && m < 4 * 3600e3).length; /* under 1 hour: no day credit */
-    const ot = dayMs.reduce((a, m) => a + Math.max(0, m - 8 * 3600e3), 0);
-    const pay = x.rateType === "hour" ? hrs(p.ms) * x.rate : (full + half / 2) * x.rate;
-    return { ...x, ms: p.ms, days: full + half / 2, worked: dayMs.length, ot, pay: Math.round(pay * 100) / 100, open: p.open, flag: p.flag };
+    const after = ((A.ot && A.ot.after) || 8) * 3600e3, otRate = x.otRate !== null && x.otRate !== undefined ? x.otRate : (A.ot && A.ot.rate) || 0;
+    const ot = dayMs.reduce((a, m) => a + Math.max(0, m - after), 0);
+    /* with an overtime rate: regular hours at the normal rate, overtime hours at the overtime rate */
+    const base = x.rateType === "hour" ? hrs(otRate ? p.ms - ot : p.ms) * x.rate : (full + half / 2) * x.rate, otPay = otRate ? hrs(ot) * otRate : 0;
+    const r2 = (v) => Math.round(v * 100) / 100;
+    return { ...x, ms: p.ms, days: full + half / 2, worked: dayMs.length, ot, otRate, base: r2(base), otPay: r2(otPay), pay: r2(base + otPay), open: p.open, flag: p.flag };
   });
   return people;
 }
 function renderTs() {
   const el = $("#tsBody"), P = sumUp(), name = (id) => (A.staff.find((x) => x.id === id) || { name: "(removed)" }).name;
-  const total = P.reduce((a, p) => a + p.pay, 0);
+  const total = P.reduce((a, p) => a + p.pay, 0), otTotal = P.reduce((a, p) => a + p.otPay, 0), after = (A.ot && A.ot.after) || 8;
+  const dayMs = {}, lastOf = {}, otDay = {};
+  for (const s of A.shifts) if (s.out) { const k = s.staff + s.day; dayMs[k] = (dayMs[k] || 0) + (s.out - s.in); lastOf[k] = s.sid; }
+  for (const k in dayMs) if (dayMs[k] > after * 3600e3) otDay[k] = dayMs[k] - after * 3600e3;
   el.innerHTML = `<p class="backend" style="margin:0 0 8px">${nice(A.from)} to ${nice(A.to)}</p>
-    <div class="scroll"><table class="dt"><thead><tr><th>Employee</th><th class="n">Days</th><th class="n">Hours</th><th class="n">Over 8 h/day</th><th class="n">Rate</th><th class="n">Estimated pay</th></tr></thead><tbody>
-    ${P.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.flag ? ' <span class="chipst out">forgot to time out</span>' : p.open ? ' <span class="chipst ok">on shift</span>' : ""}</td><td class="n">${p.days}</td><td class="n">${hrs(p.ms)}</td><td class="n">${p.ot ? hrs(p.ot) : "–"}</td><td class="n">${p.rate ? `${peso(p.rate)}/${p.rateType === "hour" ? "h" : "day"}` : "–"}</td><td class="n"><b>${peso(Math.round(p.pay))}</b></td></tr>`).join("") || '<tr><td colspan="6" class="backend">No employees yet.</td></tr>'}
-    </tbody><tfoot><tr><td><b>Total</b></td><td></td><td class="n">${hrs(P.reduce((a, p) => a + p.ms, 0))}</td><td></td><td></td><td class="n"><b>${peso(Math.round(total))}</b></td></tr></tfoot></table></div>
-    <p class="backend">Estimate only: daily-paid staff get a full day for 4 hours or more on a day, half a day for 1 to 4 hours. Hourly staff get hours × rate. Overtime, holiday pay and deductions are not added. Check with your accountant for payroll.</p>
+    <div class="scroll"><table class="dt"><thead><tr><th>Employee</th><th class="n">Days</th><th class="n">Hours</th><th class="n">OT hours</th><th class="n">Rate</th><th class="n">Regular pay</th><th class="n">OT pay</th><th class="n">Estimated pay</th></tr></thead><tbody>
+    ${P.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.flag ? ' <span class="chipst out">forgot to time out</span>' : p.open ? ' <span class="chipst ok">on shift</span>' : ""}</td><td class="n">${p.days}</td><td class="n">${hrs(p.ms)}</td><td class="n">${p.ot ? hrs(p.ot) : "–"}</td><td class="n">${p.rate ? `${peso(p.rate)}/${p.rateType === "hour" ? "h" : "day"}` : "–"}</td><td class="n">${peso(Math.round(p.base))}</td><td class="n">${p.otPay ? peso(Math.round(p.otPay)) : p.ot && !p.otRate ? '<span class="backend">set rate</span>' : "–"}${p.otPay ? `<br><small class="backend">${hrs(p.ot)} h × ${peso(p.otRate)}</small>` : ""}</td><td class="n"><b>${peso(Math.round(p.pay))}</b></td></tr>`).join("") || '<tr><td colspan="8" class="backend">No employees yet.</td></tr>'}
+    </tbody><tfoot><tr><td><b>Total</b></td><td></td><td class="n">${hrs(P.reduce((a, p) => a + p.ms, 0))}</td><td class="n">${hrs(P.reduce((a, p) => a + p.ot, 0)) || "–"}</td><td></td><td class="n">${peso(Math.round(total - otTotal))}</td><td class="n">${peso(Math.round(otTotal))}</td><td class="n"><b>${peso(Math.round(total))}</b></td></tr></tfoot></table></div>
+    <p class="backend">Estimate only. OT hours = time worked past ${after} hours on one day. OT pay = OT hours × the overtime rate (the shop default above, or the employee's own rate). Daily-paid staff get a full day for 4 hours or more on a day, half a day for 1 to 4 hours, plus OT pay. Hourly staff get regular hours × rate plus OT pay. Holiday pay and deductions are not added.</p>
     <h3 style="margin:16px 0 8px">Shifts</h3>
     <div class="scroll" style="max-height:360px"><table class="dt"><thead><tr><th>Date</th><th>Employee</th><th>In</th><th>Out</th><th class="n">Hours</th><th></th></tr></thead><tbody>
-    ${A.shifts.slice().reverse().map((s) => `<tr><td>${nice(s.day)}</td><td>${esc(name(s.staff))}</td><td>${clock(s.in)}</td><td>${s.out ? clock(s.out) + (dayKey(s.out) !== s.day ? " (next day)" : "") : '<span class="chipst low">still in</span>'}</td><td class="n">${s.out ? hrs(s.out - s.in) : "–"}</td><td class="n"><button class="linkb" data-sh="${esc(s.sid)}">Edit</button></td></tr>`).join("") || '<tr><td colspan="6" class="backend">No shifts in these dates.</td></tr>'}
+    ${A.shifts.slice().reverse().map((s) => `<tr><td>${nice(s.day)}</td><td>${esc(name(s.staff))}</td><td>${clock(s.in)}</td><td>${s.out ? clock(s.out) + (dayKey(s.out) !== s.day ? " (next day)" : "") : '<span class="chipst low">still in</span>'}</td><td class="n">${s.out ? hrs(s.out - s.in) : "–"}${otDay[s.staff + s.day] && lastOf[s.staff + s.day] === s.sid ? `<br><small class="chipst low">+${hrs(otDay[s.staff + s.day])} h OT</small>` : ""}</td><td class="n"><button class="linkb" data-sh="${esc(s.sid)}">Edit</button></td></tr>`).join("") || '<tr><td colspan="6" class="backend">No shifts in these dates.</td></tr>'}
     </tbody></table></div>`;
   el.onclick = (e) => { const b = e.target.closest("[data-sh]"); if (b) shiftDialog(A.shifts.find((s) => s.sid === b.dataset.sh)); };
 }
@@ -221,11 +239,11 @@ function shiftDialog(s) {
 async function download() {
   if (!A || !window.XL) return;
   const P = sumUp(), b = (v) => ({ v, b: true }), m = (v) => ({ v: v || 0, m: true }), name = (id) => (A.staff.find((x) => x.id === id) || { name: "(removed)" }).name;
-  const sum = [[b(`Uncle Tenders timesheet · ${A.from} to ${A.to}`)], [], ["Employee", "Job", "Days", "Hours", "Hours over 8/day", "Rate", "Paid per", "Estimated pay"].map(b),
-    ...P.map((p) => [p.name, p.role || "", p.days, hrs(p.ms), hrs(p.ot), m(p.rate), p.rateType === "hour" ? "hour" : "day", m(p.pay)]),
-    [b("Total"), "", "", b(hrs(P.reduce((a, p) => a + p.ms, 0))), "", "", "", { v: P.reduce((a, p) => a + p.pay, 0), m: true, b: true }], [],
-    ["Estimate only. Daily-paid: full day for 4+ hours, half day for 1-4 hours. Hourly: hours x rate. Overtime, holiday pay and deductions not included."]];
+  const sum = [[b(`Uncle Tenders timesheet · ${A.from} to ${A.to}`)], [], ["Employee", "Job", "Days", "Hours", "OT hours", "Rate", "Paid per", "Regular pay", "OT rate/h", "OT pay", "Estimated pay"].map(b),
+    ...P.map((p) => [p.name, p.role || "", p.days, hrs(p.ms), hrs(p.ot), m(p.rate), p.rateType === "hour" ? "hour" : "day", m(p.base), m(p.otRate), m(p.otPay), m(p.pay)]),
+    [b("Total"), "", "", b(hrs(P.reduce((a, p) => a + p.ms, 0))), b(hrs(P.reduce((a, p) => a + p.ot, 0))), "", "", { v: P.reduce((a, p) => a + p.base, 0), m: true, b: true }, "", { v: P.reduce((a, p) => a + p.otPay, 0), m: true, b: true }, { v: P.reduce((a, p) => a + p.pay, 0), m: true, b: true }], [],
+    [`Estimate only. OT hours = time past ${(A.ot && A.ot.after) || 8} hours on one day, paid at the OT rate. Daily-paid: full day for 4+ hours, half day for 1-4 hours. Hourly: regular hours x rate. Holiday pay and deductions not included.`]];
   const sh = [["Date", "Employee", "Time in", "Time out", "Hours", "Note"].map(b), ...A.shifts.map((s) => [s.day, name(s.staff), clock(s.in), s.out ? clock(s.out) : "", s.out ? hrs(s.out - s.in) : "", s.out ? (s.edited ? "fixed by manager" : "") : "no time out yet"])];
-  await XL.download(`uncle-tenders-timesheet-${A.from}-to-${A.to}.xlsx`, [{ name: "Summary", widths: [22, 14, 8, 9, 15, 11, 9, 15], rows: sum }, { name: "Shifts", widths: [12, 22, 11, 11, 8, 18], rows: sh, freeze: 1 }]);
+  await XL.download(`uncle-tenders-timesheet-${A.from}-to-${A.to}.xlsx`, [{ name: "Summary", widths: [22, 14, 8, 9, 10, 11, 9, 13, 10, 12, 15], rows: sum }, { name: "Shifts", widths: [12, 22, 11, 11, 8, 18], rows: sh, freeze: 1 }]);
 }
 })();

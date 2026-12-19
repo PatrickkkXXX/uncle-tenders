@@ -380,6 +380,10 @@ input[type=date],input[type=month],input[type=search],input[type=number],input[t
 .ctile .cgo{margin-top:4px;padding:6px 14px;border-radius:99px;background:var(--red);color:#fff;font-weight:800;font-size:13px}
 .ctile.in{border-color:#1fa34a}.ctile.in .av{background:#1fa34a;color:#fff}.ctile.in .cgo{background:#1f1210}
 .ctile.warn{border-color:#e89400}
+.ctile .ctoday{font-weight:700;color:var(--ink)}
+.otbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.otbar label{display:flex;align-items:center;gap:6px;font-size:14px}
+.otbar input{width:70px}
 @keyframes blink{50%{opacity:.3}}
 .pinpad{text-align:center}.pinpad h2{margin:6px 0 2px}
 .pinpad .av.big{width:64px;height:64px;border-radius:50%;display:inline-grid;place-items:center;background:var(--red);color:#fff;font-family:"Archivo Black",sans-serif;font-size:24px}
