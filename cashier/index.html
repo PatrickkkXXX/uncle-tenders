@@ -84,6 +84,7 @@
   <div class="stats" id="stockStats"></div>
   <div class="chips" id="grpChips" style="margin-bottom:14px"></div>
   <div id="stockList"><p class="backend">Loading stock…</p></div>
+  <div class="panel" id="foodBox"><h3 style="margin:0">Food recipes</h3><p class="backend" style="margin:4px 0 10px">Everything one order of each menu item uses. These amounts are taken out of stock when the kitchen starts the order.</p><div class="chips" id="foodChips" style="margin-bottom:10px"></div><div id="foodList"></div></div>
   <div class="panel" id="sauceBox"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px"><div><h3 style="margin:0">Sauces made in-house</h3><p class="backend" style="margin:4px 0 0">What one batch of each sauce uses. When you save a batch, its ingredients are taken out of stock and the sauce is added, with the date it was made.</p></div><button class="btn sm" id="addRecipe">+ New sauce recipe</button></div><div id="recipeList"></div><h4 style="margin:18px 0 8px">Batches made</h4><div id="batchList"></div></div>
   <details class="panel" id="usagePanel"><summary><h3 style="display:inline">How much each order uses</h3></summary><div id="usageBody" style="margin-top:12px"></div></details>
   <div class="panel"><h3>Recent stock changes</h3><div id="stockLog"></div></div>
@@ -110,7 +111,7 @@
 <script src="/common.js?v=20261207"></script>
 <script src="/kitchen/xlsx.js?v=20261207"></script>
 <script src="/kitchen/kitchen.js?v=20261221"></script>
-<script src="/kitchen/stock.js?v=20261221"></script>
+<script src="/kitchen/stock.js?v=20261221b"></script>
 <script src="/kitchen/print.js?v=20261207"></script>
 <script src="/kitchen/staff.js?v=20261219"></script>
 <script src="/kitchen/pos.js?v=20261221"></script>

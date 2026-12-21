@@ -66,7 +66,7 @@ function render() {
 
   $("#stockLog").innerHTML = LOG.length ? LOG.slice(0, 40).map((l) => { const it = byIng()[l.ing]; return `<div class="logrow"><span class="backend">${clock(l.at)}</span><span>${esc(it ? it.name : l.ing)} · <span class="backend">${esc(l.reason)}</span></span><span class="${l.delta < 0 ? "neg" : "pos"}">${l.delta > 0 ? "+" : ""}${fq(l.delta, it ? it.unit : "pcs")}</span></div>`; }).join("") : '<p class="backend">No changes yet.</p>';
   if ($("#usagePanel").open) renderUsage();
-  renderSauces();
+  renderSauces(); renderFood();
 }
 function row(it) {
   const lv = level(it), full = Math.max(it.full || 0, it.qty, it.low * 2, 1), pct = Math.max(0, Math.min(100, (it.qty / full) * 100));
@@ -346,6 +346,82 @@ function batchDialog(id) {
     try { localStorage.setItem("ut-batch-by", $("#bBy").value.trim()); } catch (e) {}
     try { const res = await api("admin/stock/batch", { method: "POST", pass: PASS, body: { item: id, batches: n, date: $("#bDay").value, by: $("#bBy").value, note: $("#bNote").value } }); INV = res.inv; BATCHES.unshift(res.batch); closeM(); render(); toast("Batch saved"); load(); }
     catch (err) { $("#bSave").disabled = false; toast("Could not save the batch"); }
+  };
+  openM();
+}
+
+/* ---------- food recipes: what one order of each menu item uses, and (owner) what it costs vs its price ---------- */
+function avgOf(list) { /* list of {ing, amt}: average amount and cost, for the sauce or dip the customer picks */
+  const I = byIng(), ok = list.filter((x) => I[x.ing] && x.amt > 0); if (!ok.length) return null;
+  const units = [...new Set(ok.map((x) => I[x.ing].unit))], priced = ok.filter((x) => typeof I[x.ing].cost === "number");
+  return { amt: ok.reduce((a, x) => a + x.amt, 0) / ok.length, unit: units.length === 1 ? units[0] : "", cost: priced.length ? priced.reduce((a, x) => a + x.amt * I[x.ing].cost, 0) / priced.length : null };
+}
+function foodUse(m) {
+  const I = byIng(), rec = (INV.recipes || {})[m.id] || { all: [], takeout: [] }, rows = [], take = [];
+  const line = (arr, ing, amt, note) => { const it = I[ing]; if (!it || !(amt > 0)) return; arr.push({ name: it.name, amt, unit: it.unit, cost: typeof it.cost === "number" ? amt * it.cost : null, note: note || "" }); };
+  if (m.pcs) (INV.perPiece || []).forEach((x) => line(rows, x.ing, x.amt * m.pcs, `${m.pcs} pcs`));
+  if (m.pcs && m.fl) { const a = avgOf(Object.values(INV.flavors || {})); if (a) rows.push({ name: "Sauce (flavor the customer picks)", amt: a.amt * m.pcs, unit: a.unit, cost: a.cost === null ? null : a.cost * m.pcs, note: "average of the flavors" }); }
+  if (m.dp) {
+    const names = m.dipList || Object.keys(INV.dips || {}).filter((n) => !["Chocolate", "Caramel"].includes(n));
+    const a = avgOf(names.map((n) => (INV.dips || {})[n]).filter(Boolean).map((d) => ({ ing: d.ing, amt: m.dipOz || d.amt })));
+    if (a) rows.push({ name: `Dip${m.dp > 1 ? "s" : ""} (the customer picks)`, amt: a.amt * m.dp, unit: a.unit, cost: a.cost === null ? null : a.cost * m.dp, note: `${m.dp} cup${m.dp > 1 ? "s" : ""}` });
+    line(rows, INV.dipCup, m.dp);
+  }
+  (rec.all || []).forEach((x) => line(rows, x.ing, x.amt));
+  (rec.takeout || []).forEach((x) => line(take, x.ing, x.amt));
+  const sum = (arr) => arr.reduce((a, x) => a + (x.cost || 0), 0), miss = (arr) => arr.filter((x) => x.cost === null).length;
+  return { rows, take, cost: sum(rows), takeCost: sum(take), miss: miss(rows), takeMiss: miss(take) };
+}
+let FOODCAT = "All";
+function renderFood() {
+  const menu = (UT.menu.items || []).filter((m) => !m.hidden), cats = [...new Set(menu.map((m) => m.c))];
+  const catName = (c) => ((UT.menu.cats || []).find((x) => (Array.isArray(x) ? x[0] : x.id) === c) || [])[1] || c;
+  if (FOODCAT !== "All" && !cats.includes(FOODCAT)) FOODCAT = "All";
+  $("#foodChips").innerHTML = ["All", ...cats].map((c) => `<button class="chip" data-fcat="${esc(c)}" aria-pressed="${c === FOODCAT}">${c === "All" ? "All" : esc(catName(c))}</button>`).join("");
+  const show = menu.filter((m) => FOODCAT === "All" || m.c === FOODCAT);
+  const li = (x) => `<span>${esc(x.name)}${x.note ? ` <small class="backend">${esc(x.note)}</small>` : ""}</span><span class="num">${x.unit ? fq(x.amt, x.unit) : "—"}</span>${OWNER ? `<span class="num">${x.cost === null ? '<span class="chipst low">no price</span>' : pesoC(x.cost)}</span>` : ""}`;
+  $("#foodList").innerHTML = show.map((m) => {
+    const u = foodUse(m), price = Number(m.p) || 0, profit = price - u.cost, pct = price ? Math.round((u.cost / price) * 100) : 0;
+    return `<div class="rcard"><div class="rhead"><div><strong>${esc(m.n)}</strong><small class="backend">${/^[A-Z]{1,2}\d?$/.test(m.id) ? esc(m.id) + " · " : ""}${pesoC(price)} on the menu</small></div>${OWNER ? `<div class="sacts"><button class="btn sm ghost" data-food="${esc(m.id)}">Edit recipe</button></div>` : ""}</div>
+      <div class="ring">${u.rows.length ? u.rows.map(li).join("") : '<span class="backend">Nothing set yet.</span>'}</div>
+      ${u.take.length ? `<p class="backend" style="margin:10px 0 0">Extra for take-out:</p><div class="ring" style="margin-top:4px">${u.take.map(li).join("")}</div>` : ""}
+      ${OWNER ? `<p class="rcost">Food cost: <b>${pesoC(u.cost)}</b>${u.take.length ? ` (${pesoC(u.cost + u.takeCost)} take-out)` : ""} · Profit: <b style="color:${profit >= 0 ? "var(--ok)" : "var(--red)"}">${pesoC(profit)}</b> · <span class="chipst ${pct > 45 ? "out" : pct > 35 ? "low" : "ok"}">${pct}% food cost</span>${u.miss ? ` <span class="chipst low">${u.miss} without a price, so the real cost is higher</span>` : ""}</p>` : ""}</div>`;
+  }).join("") || '<p class="backend">No menu items.</p>';
+}
+$("#foodBox").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.fcat) { FOODCAT = b.dataset.fcat; renderFood(); }
+  else if (b.dataset.food) foodDialog(b.dataset.food);
+});
+function foodDialog(id) {
+  const m = UT.byId[id], I = byIng(), rec = (INV.recipes || {})[id] || { all: [], takeout: [] };
+  const toRow = (x) => { const [v, u] = showAmt(x.amt, (I[x.ing] || {}).unit || "pcs"); return { ing: x.ing, v, u }; };
+  const L = { all: (rec.all || []).filter((x) => I[x.ing]).map(toRow), takeout: (rec.takeout || []).filter((x) => I[x.ing]).map(toRow) };
+  const shared = [m.pcs ? `${m.pcs} pcs of chicken (breading and chicken per piece)` : "", m.pcs && m.fl ? "the sauce for the flavor picked" : "", m.dp ? `${m.dp} dip${m.dp > 1 ? "s" : ""} and cup${m.dp > 1 ? "s" : ""}` : ""].filter(Boolean);
+  BOX.innerHTML = `<h2>Recipe: ${esc(m.n)}</h2>
+  ${shared.length ? `<p class="backend" style="margin:-4px 0 10px">Also uses ${shared.join(", ")}. Those are set once for all items under <b>How much each order uses</b>.</p>` : ""}
+  <h4 style="margin:6px 0 4px">Every order uses</h4><div id="fAll"></div><button class="linkb" data-fadd="all">+ Add ingredient</button>
+  <h4 style="margin:14px 0 4px">Extra for take-out</h4><div id="fTake"></div><button class="linkb" data-fadd="takeout">+ Add ingredient</button>
+  <p class="backend" id="fCost" style="margin-top:12px"></p>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" data-cancel>Cancel</button><button class="btn" id="fSave">Save recipe</button></div>`;
+  const box = { all: $("#fAll"), takeout: $("#fTake") };
+  const costNow = () => { let c = 0, miss = 0; L.all.forEach((x) => { const it = I[x.ing], a = num(x.v); if (!it || !(a > 0)) return; if (typeof it.cost !== "number") miss++; else c += a * factor(it.unit, x.u) * it.cost; }); $("#fCost").innerHTML = `These ingredients cost <b>${pesoC(c)}</b> per order${miss ? ` (${miss} without a price)` : ""}.`; };
+  const draw = (k) => {
+    box[k].innerHTML = L[k].map((x, i) => `<div class="urow rrow"><select data-k="ing" data-i="${i}">${INV.items.map((it) => `<option value="${esc(it.id)}" ${it.id === x.ing ? "selected" : ""}>${esc(it.name)}</option>`).join("")}</select><input type="text" inputmode="decimal" value="${x.v}" data-k="v" data-i="${i}" placeholder="0" aria-label="Amount"><select data-k="u" data-i="${i}" aria-label="Unit">${unitOpts((I[x.ing] || {}).unit || "pcs")}</select><button class="x" data-fdel="${i}" aria-label="Remove">×</button></div>`).join("") || '<p class="backend" style="margin:4px 0">Nothing yet.</p>';
+    L[k].forEach((x, i) => { const s = box[k].querySelector(`select[data-k="u"][data-i="${i}"]`); if (![...s.options].some((o) => o.value === x.u)) x.u = (I[x.ing] || {}).unit || "pcs"; s.value = x.u; });
+    costNow();
+  };
+  for (const k of ["all", "takeout"]) {
+    box[k].onchange = box[k].oninput = (e) => { const t = e.target, x = L[k][+t.dataset.i]; if (!x) return; x[t.dataset.k] = t.value; if (t.dataset.k === "ing" && e.type === "change") { x.u = ""; draw(k); } else costNow(); };
+    box[k].onclick = (e) => { const b = e.target.closest("[data-fdel]"); if (b) { L[k].splice(+b.dataset.fdel, 1); draw(k); } };
+    draw(k);
+  }
+  BOX.querySelectorAll("[data-fadd]").forEach((b) => (b.onclick = () => { const k = b.dataset.fadd, first = INV.items.find((i) => !L[k].some((x) => x.ing === i.id)) || INV.items[0]; L[k].push({ ing: first.id, v: "", u: "" }); draw(k); }));
+  $("#fSave").onclick = async () => {
+    const conv = (arr) => arr.map((x) => ({ ing: x.ing, amt: num(x.v) * factor((I[x.ing] || {}).unit || "pcs", x.u) })).filter((x) => x.amt > 0);
+    $("#fSave").disabled = true;
+    try { const r = await api("admin/stock/usage", { method: "PUT", pass: PASS, body: { recipes: { [id]: { all: conv(L.all), takeout: conv(L.takeout) } } } }); INV = r.inv; UREC = null; closeM(); render(); toast("Recipe saved"); }
+    catch (err) { $("#fSave").disabled = false; toast("Could not save the recipe"); }
   };
   openM();
 }
