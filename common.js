@@ -64,7 +64,7 @@
     UT.dipColor = { Chocolate: "#4a2614", Caramel: "#c9781f" };
     UT.menu.dips.forEach(([n, c]) => (UT.dipColor[n] = c));
     const s = UT.menu.shop;
-    UT.isOpen = () => { const n = mnl(); return n >= s.openMinutes && n < s.closeMinutes; };
+    UT.isOpen = () => { const n = mnl(); return s.closeMinutes > s.openMinutes ? n >= s.openMinutes && n < s.closeMinutes : n >= s.openMinutes || n < s.closeMinutes; }; /* also hours that run past midnight */
     return UT.menu;
   };
   window.UT = UT;

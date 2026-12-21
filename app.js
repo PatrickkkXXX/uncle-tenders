@@ -193,10 +193,12 @@ function opts(l) { const o = []; if (l.fl && l.fl.length) o.push(l.fl.join(", ")
 const addDay = (d, n) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const PICK_DAYS = 30;
 function timesFor(d) {
-  const today = dayKey(Date.now()), s = [];
+  const today = dayKey(Date.now()), s = [], o = SHOP.openMinutes, c = SHOP.closeMinutes;
   if (d === today && UT.isOpen()) s.push("ASAP");
-  let t = d === today ? Math.ceil((Math.max(mnl(), SHOP.openMinutes) + 20) / 15) * 15 : SHOP.openMinutes + 15;
-  for (; t <= SHOP.closeMinutes - 15; t += 15) s.push(fmt(t));
+  /* opening hours as ranges within the day; hours that run past midnight (e.g. 4 PM to 2 AM) become two ranges */
+  const spans = c > o ? [[o + 15, c - 15]] : [[0, c - 15], [o + 15, 1425]];
+  const from = d === today ? mnl() + 20 : 0;
+  for (const [a, b] of spans) for (let t = Math.ceil(Math.max(a, from) / 15) * 15; t <= b; t += 15) s.push(fmt(t));
   return s;
 }
 function fixPick() {
@@ -249,7 +251,8 @@ function drawCart() {
     B.innerHTML = `<div class="modes" style="background:var(--surf);margin-bottom:16px" role="group" aria-label="Order type">${[["dine", "Dine-in"], ["takeout", "Take-out"]].map(([k, t]) => `<button data-cm="${k}" aria-pressed="${mode === k}" style="color:var(--ink)">${t}</button>`).join("")}</div>
     ${isDi && SET.tables ? `<div class="f tablef" id="f-table"><label for="cTable">What's your table number?</label><input id="cTable" type="text" inputmode="numeric" maxlength="6" placeholder="e.g. 5" autocomplete="off" value="${esc(table)}"><small class="hint">It's on the sign on your table.</small><span class="err">Please type your table number so we can bring your food.</span></div>` : "" /* shown only when Table numbers is on in the kitchen Settings */}
     <div class="f" id="f-name"><label for="cName">Name for the order</label><input id="cName" type="text" maxlength="40" autocomplete="given-name" placeholder="So we can call you" value="${esc(ck.name)}"><span class="err">Type your name (at least 2 letters) so we can call you when your order is ready</span></div>
-    ${!isDi ? `<div class="f" id="f-when"><label for="cDate">When will you pick it up?</label><div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px"><input id="cDate" type="date" min="${TODAY}" max="${addDay(TODAY, PICK_DAYS)}" value="${ck.date}" aria-label="Pick-up date"><select id="cTime" aria-label="Pick-up time">${S2.map((t) => `<option ${t === ck.time ? "selected" : ""}>${t}</option>`).join("")}</select></div><small class="hint" id="cWhen">${esc(dayLabel(ck.date))} at ${esc(ck.time)}</small><span class="err">Pick a day and time when we're open</span></div>` : ""}
+    ${!isDi ? `<div class="f" id="f-when"><label for="cDate">Pick-up date</label><input id="cDate" type="date" min="${TODAY}" max="${addDay(TODAY, PICK_DAYS)}" value="${ck.date}">
+      <label for="cTime" style="margin-top:10px">Pick-up time</label><select id="cTime" ${S2.length ? "" : "disabled"}>${S2.map((t) => `<option ${t === ck.time ? "selected" : ""}>${t}</option>`).join("")}</select><small class="hint" id="cWhen">${esc(dayLabel(ck.date))} at ${esc(ck.time)}</small><span class="err">Pick a day and time when we're open</span></div>` : ""}
     <div class="f" id="f-phone"><label for="cPhone">Mobile number <small style="color:var(--mute);font-weight:600">${SET.rewards.on ? `optional · earn a stamp on orders of ${peso(SET.rewards.minSpend)}+` : "optional"}</small></label><input id="cPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="09XX XXX XXXX" value="${esc(ck.phone)}"><span class="err">Use an 11-digit PH number like 0917 123 4567</span><div id="rewardBox"></div></div>
     <div class="f"><label>How will you pay?</label><div class="pays">${PAYOPTS.map(([k, t, s]) => `<label class="pay" style="${k === "counter" ? "grid-column:1/-1" : ""}"><input type="radio" name="pay" value="${k}" ${ck.pay === k ? "checked" : ""}><span>${t}<br><small style="color:var(--mute);font-weight:600">${s}</small></span></label>`).join("")}</div>${!isDi ? `<small class="hint" style="display:block;margin-top:6px">Pick-up orders are paid with GCash or Maya first. We start cooking once your payment is confirmed.</small>` : ""}</div>
     <div class="f"><label for="cNote">Note for the kitchen</label><textarea id="cNote" maxlength="200" placeholder="Allergies, extra crispy, separate bags…">${esc(ck.note)}</textarea></div>`;
