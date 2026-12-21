@@ -260,6 +260,8 @@ async function nextNumber(day) {
 /* Add-on: a customer adds items to an order that's still open. It becomes its own small order (#012-2, #012-3 …)
    with its own payment, linked to the first one, so the kitchen gets a separate ticket and the cashier sees the whole bill. */
 const OPEN = ["new", "prep", "ready"];
+const realName = (n) => /\p{L}[^\p{L}]*\p{L}/u.test(n || "");
+const niceDay = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 async function createOrder(req, counter = false, parentKey = null) {
   const settings = await getSettings();
   if (!settings.accepting && !counter) return bad("closed", 409); /* the cashier can still take counter orders when online ordering is paused */
@@ -280,7 +282,7 @@ async function createOrder(req, counter = false, parentKey = null) {
   const table = parent ? parent.table || "" : str(b.table, 6).replace(/[^\w-]/g, "");
   const name = parent ? parent.name : str(b.name, 40); /* a real name is needed so staff can call it out, also at the counter */
   if (!parent && mode === "dine" && settings.tables && !table && !counter) return bad("table"); /* only when table numbers are switched on */
-  if (!name) return bad("name");
+  if (!parent && !realName(name)) return bad("name"); /* at least 2 letters: a dot or one letter can't be called out */
   const phone = parent ? parent.phone || "" : str(b.phone, 20);
   if (!parent && phone && !/^(\+?63|0)9\d{9}$/.test(phone.replace(/[\s-]/g, ""))) return bad("phone");
   const pay = PAYS[b.pay] ? b.pay : null;
@@ -288,7 +290,15 @@ async function createOrder(req, counter = false, parentKey = null) {
   const online = !counter && mode === "takeout"; /* website pick-up: pay online first */
   if (online && pay === "counter") return bad("pay_online");
   if (online && !(((menu.shop || {}).pay || {})[pay] || {}).number) return bad("pay_setup");
-  const time = str(b.time, 30) || "ASAP";
+  let time = str(b.time, 30) || "ASAP";
+  /* pick-up on a later day: the customer picks the date (up to 30 days ahead) and the time */
+  let pickDay = "";
+  const today = manilaDay(), wantDay = str(b.date, 10);
+  if (!parent && online && /^\d{4}-\d{2}-\d{2}$/.test(wantDay) && wantDay > today) {
+    if (daysBetween(today, wantDay) > 30) return bad("date");
+    pickDay = wantDay;
+    if (time === "ASAP") time = "any time";
+  }
   const note = str(b.note, 200);
   if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 40) return bad("lines");
 
@@ -363,14 +373,19 @@ async function createOrder(req, counter = false, parentKey = null) {
   const order = {
     id, no, at: Date.now(), status: "new", paid: false, payRef: "",
     mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table: mode === "dine" ? table : "",
-    when: parent ? parent.when : mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : counter ? "Counter" : `Pick up ${time}`, name, phone, pay, payL: PAYS[pay], note, lines, subtotal, discount, total,
+    when: parent ? parent.when : mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : counter ? "Counter" : `Pick up ${pickDay ? niceDay(pickDay) + ", " : ""}${time}`, name, phone, pay, payL: PAYS[pay], note, lines, subtotal, discount, total,
     ...(counter ? { src: "counter" } : {}),
+    ...(pickDay ? { pickDay } : {}),
     ...(online ? { online: true, hold: true } : {}),
     ...(parent ? { parent: parent.id, parentNo: parent.no } : {}),
     ...(sameAs.length ? { sameAs: sameAs.slice(0, 5) } : {}),
   };
   await orders().setJSON(`${day}/${uuid}`, order);
   await changed(day, order.id);
+  if (pickDay) {
+    /* remembered so the order also shows on the kitchen board on its pick-up day */
+    try { await casJSON(shop(), "advance", (d) => { d.list = d.list.filter((x) => x.day >= day); d.list.push({ day: pickDay, key: `${day}/${uuid}` }); }, { list: [] }); await changed(pickDay); } catch (e) { console.error("advance", e); }
+  }
   return json(order, 201);
 }
 
@@ -442,6 +457,9 @@ const EXP_CATS = ["Ingredients", "Packaging", "Rent", "Utilities", "Salaries", "
 const expensesInRange = (list, from, to) => list.filter((e) => e.date >= from && e.date <= to);
 
 // ---------------- stock / inventory ----------------
+/* prices (what each item and each sauce batch costs) are for the owner only */
+const invFor = (inv, role) => (role === "owner" ? inv : { ...inv, items: inv.items.map(({ cost, ...x }) => x) });
+const batchFor = (x, role) => (role === "owner" ? x : { ...x, cost: undefined, ings: x.ings.map(({ cost, ...y }) => y) });
 // Quantities are kept in a base unit: g, oz, ml or pcs. The kitchen page shows kg / L when it reads better.
 const UNITS = ["g", "oz", "ml", "pcs"];
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
@@ -683,7 +701,7 @@ export async function handle(req) {
           (role === "cashier" && (p1 === "cash" || p1 === "declare")) ||
           (p1 === "requests" && method === "PATCH") ||
           (p1 === "clock" && method === "POST") || (p1 === "staff" && !parts[2] && method === "GET") ||
-          (role === "cashier" && ((p1 === "stock" && !parts[2] && method === "GET") || (p1 === "stock" && parts[2] === "adjust" && method === "POST") || (p1 === "settings" && method === "PUT")));
+          (role === "cashier" && ((p1 === "stock" && !parts[2] && method === "GET") || (p1 === "stock" && parts[2] === "adjust" && method === "POST") || (p1 === "stock" && parts[2] === "batch" && method === "POST") || (p1 === "settings" && method === "PUT")));
         if (!allowed) return bad("forbidden", 403);
         if (role === "kitchen" && p1 === "orders" && method === "PATCH") {
           const peek = await req.clone().json().catch(() => ({}));
@@ -715,6 +733,10 @@ export async function handle(req) {
         const q = url.searchParams.get("day") || "";
         const day = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : manilaDay();
         let list = await listDay(day);
+        /* advance pick-up orders placed on an earlier day for this day */
+        const adv = await shop().get("advance", { type: "json" });
+        const more = ((adv && adv.list) || []).filter((x) => x.day === day && !x.key.startsWith(day + "/"));
+        if (more.length) list = list.concat((await Promise.all(more.map((x) => orders().get(x.key, { type: "json" })))).filter((o) => o && !list.some((y) => y.id === o.id)));
         if (role === "kitchen") list = list.filter((o) => !o.hold); /* the kitchen only sees pick-up orders once they're paid */
         list.sort((a, b) => b.at - a.at);
         const rq = await shop().get(`requests/${day}`, { type: "json" });
@@ -779,6 +801,7 @@ export async function handle(req) {
         if (key.slice(0, 10) !== manilaDay()) await st.delete(`summary/${key.slice(0, 10)}`);
         if (stockMove < 0) await st.setJSON(key, o);
         await changed(key.slice(0, 10), o.id);
+        if (o.pickDay && o.pickDay !== key.slice(0, 10)) await changed(o.pickDay);
         return json(o);
       }
 
@@ -1150,8 +1173,8 @@ export async function handle(req) {
       // ----- stock -----
       if (parts[1] === "stock" && !parts[2] && method === "GET") {
         const cur = await getInventory(req);
-        const lg = await shop().get("stocklog", { type: "json" });
-        return json({ inv: cur.data, log: ((lg && lg.log) || []).slice(0, 80) });
+        const [lg, bt] = await Promise.all([shop().get("stocklog", { type: "json" }), shop().get("batches", { type: "json" })]);
+        return json({ inv: invFor(cur.data, role), log: ((lg && lg.log) || []).slice(0, 80), batches: ((bt && bt.list) || []).slice(0, 200).map((x) => batchFor(x, role)) });
       }
       if (parts[1] === "stock" && parts[2] === "adjust" && method === "POST") {
         const b = await req.json().catch(() => ({}));
@@ -1166,6 +1189,7 @@ export async function handle(req) {
           const before = it.qty;
           it.qty = Math.round((modeA === "add" ? before + amount : modeA === "remove" ? before - amount : amount) * 100) / 100;
           if (modeA === "set" || it.qty > (it.full || 0)) it.full = Math.max(it.full || 0, it.qty);
+          const c = Number(b.cost); if (modeA === "add" && amount > 0 && Number.isFinite(c) && c > 0) it.cost = Math.round((c / amount) * 1e6) / 1e6; /* price per g / ml / oz / pc from this restock */
           delta = Math.round((it.qty - before) * 100) / 100;
         });
         if (!found) return bad("not_found", 404);
@@ -1176,7 +1200,7 @@ export async function handle(req) {
           const it = inv.items.find((x) => x.id === b.id);
           await casJSON(shop(), "expenses", (d) => { d.list.unshift({ id: randomUUID().slice(0, 8), date: manilaDay(), cat: it && it.group === "Packaging" ? "Packaging" : "Ingredients", desc: `Restock: ${it ? it.name : b.id}`, amt: Math.round(cost * 100) / 100, status: "paid", paidAt: Date.now() }); }, { list: [] });
         }
-        return json({ inv });
+        return json({ inv: invFor(inv, role) });
       }
       if (parts[1] === "stock" && parts[2] === "item" && method === "PUT") {
         const b = await req.json().catch(() => ({}));
@@ -1186,8 +1210,10 @@ export async function handle(req) {
         const low = Math.max(0, Number(b.low) || 0), full = Math.max(0, Number(b.full) || 0);
         const inv = await updateInventory(req, (inv) => {
           let it = b.id && inv.items.find((x) => x.id === b.id);
-          if (it) Object.assign(it, { name, group, low, full: full || it.full, unit: it.unit === unit ? unit : unit });
-          else { let id = slug(name) || "item"; while (inv.items.some((x) => x.id === id)) id += "-2"; const qty = Math.max(0, Number(b.qty) || 0); inv.items.push({ id, name, group, unit, qty, low, full: full || qty }); }
+          const cost = b.cost === null || b.cost === "" ? null : Number(b.cost);
+          if (!it) { let id = slug(name) || "item"; while (inv.items.some((x) => x.id === id)) id += "-2"; const qty = Math.max(0, Number(b.qty) || 0); it = { id, name, group, unit, qty, low, full: full || qty }; inv.items.push(it); }
+          else Object.assign(it, { name, group, low, full: full || it.full });
+          if (cost === null) delete it.cost; else if (Number.isFinite(cost) && cost >= 0) it.cost = Math.round(cost * 1e6) / 1e6;
         });
         return json({ inv });
       }
@@ -1201,8 +1227,62 @@ export async function handle(req) {
           for (const r of Object.values(inv.recipes || {})) { r.all = keep(r.all); r.takeout = keep(r.takeout); }
           for (const [key, off] of [["flavors", "noFlavor"], ["dips", "noDip"]]) for (const [n, v] of Object.entries(inv[key] || {})) if (v.ing === gone) { delete inv[key][n]; inv[off] = [...new Set([...(inv[off] || []), n])].slice(-100); }
           if (inv.dipCup === gone) inv.dipCup = "";
+          if (inv.batchRecipes) { delete inv.batchRecipes[gone]; for (const r of Object.values(inv.batchRecipes)) r.ings = keep(r.ings); }
         });
         return json({ inv });
+      }
+      /* sauces made in-house: a recipe says what one batch uses and how much it makes */
+      if (parts[1] === "stock" && parts[2] === "recipe" && method === "PUT") {
+        const b = await req.json().catch(() => ({}));
+        let err = "";
+        const inv = await updateInventory(req, (inv) => {
+          const ids = new Set(inv.items.map((x) => x.id));
+          if (!ids.has(b.item)) { err = "item"; return false; }
+          const ings = (Array.isArray(b.ings) ? b.ings : []).filter((x) => x && ids.has(x.ing) && x.ing !== b.item && Number(x.amt) > 0).map((x) => ({ ing: x.ing, amt: Math.round(Number(x.amt) * 1000) / 1000 })).slice(0, 40);
+          const yld = Number(b.yield);
+          if (!(yld > 0) || yld > 1e8) { err = "yield"; return false; }
+          if (!ings.length) { err = "ings"; return false; }
+          inv.batchRecipes = inv.batchRecipes || {};
+          inv.batchRecipes[b.item] = { yield: Math.round(yld * 1000) / 1000, ings, note: str(b.note, 200), updated: Date.now() };
+        });
+        if (err) return bad(err);
+        return json({ inv: invFor(inv, role) });
+      }
+      if (parts[1] === "stock" && parts[2] === "recipe" && parts[3] && method === "DELETE") {
+        const inv = await updateInventory(req, (inv) => { if (!inv.batchRecipes || !inv.batchRecipes[parts[3]]) return false; delete inv.batchRecipes[parts[3]]; });
+        return json({ inv: invFor(inv, role) });
+      }
+      if (parts[1] === "stock" && parts[2] === "batch" && method === "POST") {
+        const b = await req.json().catch(() => ({}));
+        const n = Number(b.batches);
+        if (!(n > 0) || n > 1000) return bad("batches");
+        const day = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") && b.date <= manilaDay() ? b.date : manilaDay();
+        let rec = null, err = "";
+        const inv = await updateInventory(req, (inv) => {
+          const r = (inv.batchRecipes || {})[b.item], out = inv.items.find((x) => x.id === b.item);
+          if (!r || !out) { err = "not_found"; return false; }
+          const I = Object.fromEntries(inv.items.map((x) => [x.id, x]));
+          const at = Date.now(), ings = [];
+          let cost = 0, missing = 0;
+          for (const x of r.ings) {
+            const it = I[x.ing]; if (!it) continue;
+            const amt = Math.round(x.amt * n * 1000) / 1000;
+            const c = typeof it.cost === "number" ? Math.round(amt * it.cost * 100) / 100 : null;
+            if (c === null) missing++; else cost += c;
+            it.qty = Math.round((it.qty - amt) * 100) / 100; delete it.tracked;
+            ings.push({ ing: it.id, name: it.name, unit: it.unit, amt, cost: c, short: it.qty < 0 });
+          }
+          const made = Math.round(r.yield * n * 1000) / 1000;
+          out.qty = Math.round((out.qty + made) * 100) / 100; delete out.tracked; inv.sample = false;
+          if (out.qty > (out.full || 0)) out.full = out.qty;
+          cost = Math.round(cost * 100) / 100;
+          if (!missing && made > 0 && cost > 0) out.cost = Math.round((cost / made) * 1e6) / 1e6; /* the sauce's own price per unit, from what went into it */
+          rec = { id: randomUUID().slice(0, 8), at, day, item: out.id, name: out.name, unit: out.unit, batches: n, made, ings, cost, missing, by: str(b.by, 40), note: str(b.note, 120) };
+        });
+        if (err) return bad(err, 404);
+        await addLog([...rec.ings.map((x) => ({ at: rec.at, ing: x.ing, delta: -x.amt, reason: `Batch · ${rec.name}` })), { at: rec.at, ing: rec.item, delta: rec.made, reason: `Made batch${rec.batches !== 1 ? ` ×${rec.batches}` : ""}${rec.note ? " · " + rec.note : ""}` }]);
+        await casJSON(shop(), "batches", (d) => { d.list.unshift(rec); d.list = d.list.slice(0, 2000); }, { list: [] });
+        return json({ inv: invFor(inv, role), batch: batchFor(rec, role) });
       }
       if (parts[1] === "stock" && parts[2] === "usage" && method === "PUT") {
         const b = await req.json().catch(() => ({}));

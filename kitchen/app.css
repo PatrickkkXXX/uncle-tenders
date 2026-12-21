@@ -554,3 +554,15 @@ body[data-role=kitchen] .ohead h1{color:#fff}
 /* cash drawer: expenses paid from the drawer */
 .brow.exp{border-left-color:var(--gold)}
 #hdrExpense{margin-right:8px}
+
+/* sauces made in-house */
+.rcard{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 10px;background:var(--surf)}
+.rhead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.rhead strong{display:block;font-size:17px}
+.ring{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;margin-top:10px;font-size:14px}
+.ring.bring{grid-template-columns:minmax(0,1fr) auto auto auto;background:var(--surf);border-radius:10px;padding:10px}
+.ring.bring.nocost{grid-template-columns:minmax(0,1fr) auto auto}
+.ring .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ring .neg{color:var(--red);font-weight:800}
+.rcost{margin:10px 0 0;font-size:14px}
+.urow.rrow{grid-template-columns:minmax(0,1fr) 80px 90px 44px}

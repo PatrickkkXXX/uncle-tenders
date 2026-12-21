@@ -87,8 +87,9 @@ async function send(charge) {
   if (!CART.length || busy) return;
   /* a name is needed so the counter can call it out when the order is ready */
   const nf = document.getElementById("posNameF"), nm = $("#posName").value.trim();
-  if (nf) nf.classList.toggle("bad", !nm);
-  if (!nm) { K.toast("Type the customer's name first"); $("#posName").focus(); return; }
+  const okName = /\p{L}[^\p{L}]*\p{L}/u.test(nm); /* at least 2 letters, not "." or "a" */
+  if (nf) nf.classList.toggle("bad", !okName);
+  if (!okName) { K.toast("Type the customer's real name (at least 2 letters)"); $("#posName").focus(); return; }
   const t = total();
   let r = null;
   /* payment first: if the cashier cancels, nothing is sent to the kitchen */

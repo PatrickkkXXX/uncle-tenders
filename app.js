@@ -189,7 +189,25 @@ function openCart() { view = "cart"; drawCart(); if (!isShown($("#drawer"))) ope
 $("#openCart").onclick = openCart; $("#barBtn").onclick = openCart;
 $("#dBack").onclick = () => { view = "cart"; drawCart(); };
 function opts(l) { const o = []; if (l.fl && l.fl.length) o.push(l.fl.join(", ")); const d = Object.entries(l.dp || {}); if (d.length) o.push("Dips: " + d.map(([k, v]) => (v > 1 ? `${k} ×${v}` : k)).join(", ")); if (l.note) o.push("“" + l.note + "”"); return o; }
-function slots() { const s = []; if (UT.isOpen()) s.push("ASAP"); let t = Math.ceil((Math.max(mnl(), SHOP.openMinutes) + 20) / 15) * 15; for (; t <= SHOP.closeMinutes - 15 && s.length < 20; t += 15) s.push(fmt(t)); if (!UT.isOpen() || s.length < 2) for (let u = SHOP.openMinutes + 15; u < SHOP.openMinutes + 240; u += 30) s.push("Tomorrow " + fmt(u)); return s; }
+/* pick-up date and time: the customer chooses the day (today up to 30 days ahead) and the time within opening hours */
+const addDay = (d, n) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const PICK_DAYS = 30;
+function timesFor(d) {
+  const today = dayKey(Date.now()), s = [];
+  if (d === today && UT.isOpen()) s.push("ASAP");
+  let t = d === today ? Math.ceil((Math.max(mnl(), SHOP.openMinutes) + 20) / 15) * 15 : SHOP.openMinutes + 15;
+  for (; t <= SHOP.closeMinutes - 15; t += 15) s.push(fmt(t));
+  return s;
+}
+function fixPick() {
+  const today = dayKey(Date.now());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ck.date || "") || ck.date < today) ck.date = today;
+  if (ck.date > addDay(today, PICK_DAYS)) ck.date = addDay(today, PICK_DAYS);
+  if (ck.date === today && !timesFor(today).length) ck.date = addDay(today, 1); /* closed for the rest of today */
+  const ts = timesFor(ck.date); if (!ts.includes(ck.time)) ck.time = ts[0] || "";
+}
+const dayLabel = (d) => { const today = dayKey(Date.now()); return d === today ? "Today" : d === addDay(today, 1) ? "Tomorrow" : new Date(d + "T00:00:00Z").toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" }); };
+const pickWhen = () => `Pick up ${ck.date && ck.date !== dayKey(Date.now()) ? dayLabel(ck.date) + ", " : ""}${ck.time}`;
 function drawCart() {
   const B = $("#dBody"), F = $("#dFoot"); $("#dBack").hidden = view !== "checkout";
   if (B.dataset.v !== view) { B.scrollTop = 0; B.dataset.v = view; }
@@ -224,18 +242,28 @@ function drawCart() {
     return;
   }
   if (view === "checkout") {
-    $("#dTitle").textContent = "Checkout"; const isDi = mode === "dine", S2 = slots(); if (!S2.includes(ck.time)) ck.time = S2[0];
+    $("#dTitle").textContent = "Checkout"; const isDi = mode === "dine"; fixPick(); const S2 = timesFor(ck.date), TODAY = dayKey(Date.now());
     /* pick-up: GCash or Maya only, paid before the kitchen starts. Dine-in can still pay at the counter. */
     const PAYOPTS = [["counter", "Pay at the counter", "Cash, card or QR"], ["gcash", "GCash", "Pay now with your phone"], ["maya", "Maya", "Pay now with your phone"]].filter(([k]) => (k === "counter" ? isDi : !!(SHOP.pay[k] || {}).number));
     if (!PAYOPTS.some(([k]) => k === ck.pay)) ck.pay = (PAYOPTS[0] || ["counter"])[0];
     B.innerHTML = `<div class="modes" style="background:var(--surf);margin-bottom:16px" role="group" aria-label="Order type">${[["dine", "Dine-in"], ["takeout", "Take-out"]].map(([k, t]) => `<button data-cm="${k}" aria-pressed="${mode === k}" style="color:var(--ink)">${t}</button>`).join("")}</div>
     ${isDi && SET.tables ? `<div class="f tablef" id="f-table"><label for="cTable">What's your table number?</label><input id="cTable" type="text" inputmode="numeric" maxlength="6" placeholder="e.g. 5" autocomplete="off" value="${esc(table)}"><small class="hint">It's on the sign on your table.</small><span class="err">Please type your table number so we can bring your food.</span></div>` : "" /* shown only when Table numbers is on in the kitchen Settings */}
-    <div class="f" id="f-name"><label for="cName">Name for the order</label><input id="cName" type="text" maxlength="40" autocomplete="given-name" placeholder="So we can call you" value="${esc(ck.name)}"><span class="err">Add a name so we can call you</span></div>
-    ${!isDi ? `<div class="f"><label for="cTime">Pick up at</label><select id="cTime">${S2.map((t) => `<option ${t === ck.time ? "selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}
+    <div class="f" id="f-name"><label for="cName">Name for the order</label><input id="cName" type="text" maxlength="40" autocomplete="given-name" placeholder="So we can call you" value="${esc(ck.name)}"><span class="err">Type your name (at least 2 letters) so we can call you when your order is ready</span></div>
+    ${!isDi ? `<div class="f" id="f-when"><label for="cDate">When will you pick it up?</label><div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px"><input id="cDate" type="date" min="${TODAY}" max="${addDay(TODAY, PICK_DAYS)}" value="${ck.date}" aria-label="Pick-up date"><select id="cTime" aria-label="Pick-up time">${S2.map((t) => `<option ${t === ck.time ? "selected" : ""}>${t}</option>`).join("")}</select></div><small class="hint" id="cWhen">${esc(dayLabel(ck.date))} at ${esc(ck.time)}</small><span class="err">Pick a day and time when we're open</span></div>` : ""}
     <div class="f" id="f-phone"><label for="cPhone">Mobile number <small style="color:var(--mute);font-weight:600">${SET.rewards.on ? `optional · earn a stamp on orders of ${peso(SET.rewards.minSpend)}+` : "optional"}</small></label><input id="cPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="09XX XXX XXXX" value="${esc(ck.phone)}"><span class="err">Use an 11-digit PH number like 0917 123 4567</span><div id="rewardBox"></div></div>
     <div class="f"><label>How will you pay?</label><div class="pays">${PAYOPTS.map(([k, t, s]) => `<label class="pay" style="${k === "counter" ? "grid-column:1/-1" : ""}"><input type="radio" name="pay" value="${k}" ${ck.pay === k ? "checked" : ""}><span>${t}<br><small style="color:var(--mute);font-weight:600">${s}</small></span></label>`).join("")}</div>${!isDi ? `<small class="hint" style="display:block;margin-top:6px">Pick-up orders are paid with GCash or Maya first. We start cooking once your payment is confirmed.</small>` : ""}</div>
     <div class="f"><label for="cNote">Note for the kitchen</label><textarea id="cNote" maxlength="200" placeholder="Allergies, extra crispy, separate bags…">${esc(ck.note)}</textarea></div>`;
     B.querySelectorAll("input[name=pay]").forEach((r) => (r.onchange = () => { ck.pay = r.value; }));
+    const cD = $("#cDate"), cT = $("#cTime");
+    if (cD) {
+      const hint = () => { $("#cWhen").textContent = ck.time ? `${dayLabel(ck.date)} at ${ck.time}` : "We're closed for the rest of that day. Please pick another day."; };
+      cD.onchange = () => {
+        const today = dayKey(Date.now()); let d = cD.value || today; if (d < today) d = today; if (d > addDay(today, PICK_DAYS)) d = addDay(today, PICK_DAYS);
+        ck.date = d; cD.value = d; const ts = timesFor(d); if (!ts.includes(ck.time)) ck.time = ts[0] || "";
+        cT.innerHTML = ts.map((t) => `<option ${t === ck.time ? "selected" : ""}>${t}</option>`).join(""); cT.disabled = !ts.length; hint();
+      };
+      cT.onchange = () => { ck.time = cT.value; hint(); };
+    }
     let pt; $("#cPhone").oninput = () => { clearTimeout(pt); pt = setTimeout(checkReward, 500); }; checkReward();
     B.querySelectorAll("[data-cm]").forEach((b) => (b.onclick = () => { grab(); setMode(b.dataset.cm); drawCart(); }));
     drawCkFoot();
@@ -323,24 +351,24 @@ async function checkReward() {
   drawCkFoot();
 }
 function copy(txt, msg) { try { navigator.clipboard.writeText(txt).then(() => toast(msg), () => toast("Could not copy. Long-press to copy instead")); } catch (e) { toast("Could not copy. Long-press to copy instead"); } }
-function grab() { const v = (id) => { const e = $(id); return e ? e.value.trim() : undefined; }; for (const [k, id] of [["name", "#cName"], ["phone", "#cPhone"], ["time", "#cTime"], ["note", "#cNote"]]) { const x = v(id); if (x !== undefined) ck[k] = x; } const tb = v("#cTable"); if (tb !== undefined) table = tb; ls.set("ck", { ...ck, note: "" }); }
+function grab() { const v = (id) => { const e = $(id); return e ? e.value.trim() : undefined; }; for (const [k, id] of [["name", "#cName"], ["phone", "#cPhone"], ["date", "#cDate"], ["time", "#cTime"], ["note", "#cNote"]]) { const x = v(id); if (x !== undefined) ck[k] = x; } const tb = v("#cTable"); if (tb !== undefined) table = tb; ls.set("ck", { ...ck, note: "" }); }
 async function place() {
   if (busy) return; grab(); let ok = true;
   const chk = (id, c) => { const f = $(id); if (!f) return; f.classList.toggle("bad", !c); if (!c && ok) { ok = false; f.querySelector("input,textarea").focus(); } };
   chk("#f-table", !SET.tables || mode !== "dine" || /^[\w-]{1,6}$/.test(table));
-  chk("#f-name", ck.name.length > 0); chk("#f-phone", !ck.phone || /^(\+?63|0)9\d{9}$/.test(ck.phone.replace(/[\s-]/g, "")));
+  chk("#f-name", /\p{L}[^\p{L}]*\p{L}/u.test(ck.name)); if (mode !== "dine") chk("#f-when", !!ck.time && timesFor(ck.date).includes(ck.time)); chk("#f-phone", !ck.phone || /^(\+?63|0)9\d{9}$/.test(ck.phone.replace(/[\s-]/g, "")));
   if (!ok) return;
   busy = true; const btn = $("#place"); btn.disabled = true; btn.textContent = "Sending to the kitchen…";
-  const body = { mode, table: mode === "dine" ? table : "", name: ck.name, phone: ck.phone, time: ck.time, pay: ck.pay, note: ck.note, useReward: !!(useReward && CARD && CARD.available > 0), lines: cart.map((l) => ({ id: l.id, qty: l.qty, fl: l.fl || [], dp: l.dp || {}, note: l.note || "" })) };
+  const body = { mode, table: mode === "dine" ? table : "", name: ck.name, phone: ck.phone, time: ck.time, date: mode === "dine" ? "" : ck.date, pay: ck.pay, note: ck.note, useReward: !!(useReward && CARD && CARD.available > 0), lines: cart.map((l) => ({ id: l.id, qty: l.qty, fl: l.fl || [], dp: l.dp || {}, note: l.note || "" })) };
   try {
     const o = await api("orders", { method: "POST", body });
     useReward = false; CARD = null;
     T0 = { ...o, live: o }; ls.set("track", T0); ls.set("last", cart); cart = []; save(); renderMenu(); $("#again").hidden = false;
     startPoll(); view = "track"; drawCart(); toast(o.hold ? "Order saved. Pay now so we can start cooking" : "Order sent to the kitchen");
   } catch (e) {
-    const why = { no_reward: "That reward isn't available anymore.", closed: "Online ordering is paused. Please order at the counter.", sold_out: "Something in your order just sold out. Please check your order.", table: "Please add your table number.", name: "Please add your name.", phone: "Please check your mobile number.", pay_online: "Pick-up orders are paid with GCash or Maya.", pay_setup: "Online payment isn't available right now. Please order at the counter." }[e.code];
+    const why = { no_reward: "That reward isn't available anymore.", closed: "Online ordering is paused. Please order at the counter.", sold_out: "Something in your order just sold out. Please check your order.", table: "Please add your table number.", name: "Please type your name (at least 2 letters) so we can call you.", phone: "Please check your mobile number.", date: "Please pick a pick-up day within the next 30 days.", pay_online: "Pick-up orders are paid with GCash or Maya.", pay_setup: "Online payment isn't available right now. Please order at the counter." }[e.code];
     if (why) { toast(why); if (e.code === "closed" || e.code === "sold_out") await refreshState(); view = e.code === "pay_online" ? "checkout" : "cart"; drawCart(); }
-    else { T0 = { id: null, no: "—", mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table, when: mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : `Pick up ${ck.time}`, name: ck.name, phone: ck.phone, pay: ck.pay, payL: ck.pay === "counter" ? "Pay at counter" : SHOP.pay[ck.pay].label, note: ck.note, total: total(), lines: cart.map((l) => ({ qty: l.qty, n: byId[l.id].n, t: lineTotal(l), o: opts(l) })), cart: [...cart] }; view = "track"; drawCart(); }
+    else { T0 = { id: null, no: "—", mode, modeL: mode === "dine" ? "Dine-in" : "Take-out", table, when: mode === "dine" ? (table ? `Table ${table}` : "Dine-in") : pickWhen(), name: ck.name, phone: ck.phone, pay: ck.pay, payL: ck.pay === "counter" ? "Pay at counter" : SHOP.pay[ck.pay].label, note: ck.note, total: total(), lines: cart.map((l) => ({ qty: l.qty, n: byId[l.id].n, t: lineTotal(l), o: opts(l) })), cart: [...cart] }; view = "track"; drawCart(); }
   } finally { busy = false; }
 }
 /* order tracking: live through Ably when the shop has it set up (instant), otherwise a check every 5 s.

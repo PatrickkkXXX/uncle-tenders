@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/kitchen/app.css?v=20261219">
+<link rel="stylesheet" href="/kitchen/app.css?v=20261221">
 </head>
 <body class="own" data-role="cashier">
 <header class="top"><div class="wrap">
@@ -44,7 +44,7 @@
     <div class="seg" id="posMode"><button data-pm="dine" aria-pressed="true">Dine-in</button><button data-pm="takeout" aria-pressed="false">Take-out</button></div>
     <div class="plines" id="posCart"></div>
     <div class="pform">
-      <div class="f" id="posNameF"><label for="posName">Customer name <small class="backend">needed: we call it out when the order is ready</small></label><input id="posName" type="text" maxlength="40" placeholder="e.g. Juan" autocomplete="off"><span class="err">Ask the customer's name first</span></div>
+      <div class="f" id="posNameF"><label for="posName">Customer name <small class="backend">needed: we call it out when the order is ready</small></label><input id="posName" type="text" maxlength="40" placeholder="e.g. Juan" autocomplete="off"><span class="err">Ask the customer's name (at least 2 letters)</span></div>
       <div class="f" id="posTableF"><label for="posTable">Table <small class="backend">optional</small></label><input id="posTable" type="text" maxlength="6" inputmode="numeric" placeholder="—"></div>
       <div class="f"><label for="posPhone">Mobile <small class="backend">optional, for reward stamps</small></label><input id="posPhone" type="tel" maxlength="13" inputmode="tel" placeholder="09XX XXX XXXX"></div>
       <div class="f"><label for="posNote">Note for the kitchen <small class="backend">optional</small></label><input id="posNote" type="text" maxlength="160"></div>
@@ -84,6 +84,7 @@
   <div class="stats" id="stockStats"></div>
   <div class="chips" id="grpChips" style="margin-bottom:14px"></div>
   <div id="stockList"><p class="backend">Loading stock…</p></div>
+  <div class="panel" id="sauceBox"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px"><div><h3 style="margin:0">Sauces made in-house</h3><p class="backend" style="margin:4px 0 0">What one batch of each sauce uses. When you save a batch, its ingredients are taken out of stock and the sauce is added, with the date it was made.</p></div><button class="btn sm" id="addRecipe">+ New sauce recipe</button></div><div id="recipeList"></div><h4 style="margin:18px 0 8px">Batches made</h4><div id="batchList"></div></div>
   <details class="panel" id="usagePanel"><summary><h3 style="display:inline">How much each order uses</h3></summary><div id="usageBody" style="margin-top:12px"></div></details>
   <div class="panel"><h3>Recent stock changes</h3><div id="stockLog"></div></div>
 </div>
@@ -108,11 +109,11 @@
 
 <script src="/common.js?v=20261207"></script>
 <script src="/kitchen/xlsx.js?v=20261207"></script>
-<script src="/kitchen/kitchen.js?v=20261207"></script>
-<script src="/kitchen/stock.js?v=20261207"></script>
+<script src="/kitchen/kitchen.js?v=20261221"></script>
+<script src="/kitchen/stock.js?v=20261221"></script>
 <script src="/kitchen/print.js?v=20261207"></script>
 <script src="/kitchen/staff.js?v=20261219"></script>
-<script src="/kitchen/pos.js?v=20261207"></script>
+<script src="/kitchen/pos.js?v=20261221"></script>
 <script src="/kitchen/cash.js?v=20261207"></script>
 <script src="/kitchen/declare.js?v=20261208"></script>
 </body>

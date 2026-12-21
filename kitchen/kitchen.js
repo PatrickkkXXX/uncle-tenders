@@ -255,6 +255,7 @@ function ocard(o, isNew) {
     <div class="kb" ${nx ? `data-st="${nx[0]}" data-o="${esc(o.id)}" title="Tap to mark ${nx[1].toLowerCase()}"` : ""}>
       <div class="kmeta"><b style="color:#231511">${esc(o.name)}</b>${CAN.money ? " · " + peso(o.total) : ""} ${["new", "prep", "ready"].includes(o.status) ? waitTag(o) : ""}</div>
       ${o.parent ? `<div class="kaddon">➕ Add-on to #${esc(o.parentNo)}</div>` : ""}
+      ${o.pickDay && o.status !== "cancelled" ? (o.pickDay > UT.dayKey(Date.now()) ? `<div class="kaddon" style="background:#fff1c9;color:#7a4b00">📅 Advance order: ${esc(o.when)}. Don't cook yet</div>` : o.pickDay === UT.dayKey(Date.now()) && o.id.slice(0, 10) !== o.pickDay ? `<div class="kaddon" style="background:#fff1c9;color:#7a4b00">📅 Advance order for today: ${esc(o.when)}</div>` : "") : ""}
       ${CAN.money ? famLine(o) : ""}
       ${CAN.money && o.sameAs && o.sameAs.length && o.status !== "cancelled" ? `<div class="ksame">⚠ ${[["phone", "Same mobile number as"], ["name", "Same name as"]].map(([k, l]) => { const n = o.sameAs.filter((x) => x.by === k).map((x) => "#" + esc(x.no)); return n.length ? `${l} ${n.join(", ")}` : ""; }).filter(Boolean).join(" · ")}. Check it isn't a double order</div>` : ""}
       <ul>${(o.lines || []).map((l) => `<li><b>${esc(l.qty)}× ${esc(l.n)}</b>${(l.o || []).length ? `<small>${l.o.map(esc).join(" · ")}</small>` : ""}</li>`).join("")}</ul>
