@@ -72,6 +72,11 @@ Set the kitchen and cashier passcodes on the owner page: **Settings → Passcode
 ## Staff time clock
 Kitchen page → **Staff**. First set a **manager PIN**, then add employees (name, job, pay per day or per hour, and a 4–6 digit PIN). Employees tap their name and type their PIN to time in and out. With the manager PIN you see hours, days and estimated pay (1st–15th, 16th–end, week or month), fix forgotten time-outs, add shifts and download the timesheet to Excel. Pay is an estimate: no overtime, holiday pay or deductions.
 
+## Expenses: categories, suppliers, receipt photos
+When adding an expense (owner **Expenses** tab, or cashier **Cash drawer → + Expense**), tap a **Category** button and, if you like, a **Supplier** button (e.g. ISECO, Savemore). For a new supplier, type the name in the box under the buttons; it becomes a button for next time. **Take photo of receipt** attaches a picture of the receipt (the owner can also add one later from the expenses list with **+ Add photo**, and open it with **View**).
+Owner → Expenses → **Edit categories and suppliers** changes the buttons. The first 8 categories each have their own color in the charts.
+The owner's Expenses tab shows the biggest category and top supplier for the month, a bar chart of where the money went, the last 6 months by category (tap a month to open it), and totals by supplier. The monthly Excel file has Supplier and Receipt photo columns and a **By supplier** sheet.
+
 ## Monthly downloads (Excel)
 On the kitchen page, **Sales**, **Expenses** and **Stock** each have a **Download month (Excel)** button. Pick the month and an .xlsx file downloads (on iPad, choose "Save to Files").
 - Sales: summary, each day, items sold, and every order.

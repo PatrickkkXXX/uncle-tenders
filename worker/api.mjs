@@ -454,7 +454,36 @@ async function daySummary(day, today) {
 const addDays = (day, n) => { const d = new Date(day + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 864e5);
 const EXP_CATS = ["Ingredients", "Packaging", "Rent", "Utilities", "Salaries", "Gas / LPG", "Equipment", "Marketing", "Other"];
+const EXP_SUPS = ["ISECO", "Savemore"];
 const expensesInRange = (list, from, to) => list.filter((e) => e.date >= from && e.date <= to);
+/* the owner can change the expense categories and the supplier buttons; new suppliers typed in are added to the buttons */
+async function expCfg() {
+  const c = (await shop().get("expense-config", { type: "json" })) || {};
+  return { cats: Array.isArray(c.cats) && c.cats.length ? c.cats : EXP_CATS, sups: Array.isArray(c.sups) ? c.sups : EXP_SUPS };
+}
+const pickCat = (cfg, c) => (cfg.cats.includes(c) ? c : cfg.cats.includes("Other") ? "Other" : cfg.cats[cfg.cats.length - 1]);
+const cleanList = (a, max, len) => { const seen = new Set(); return (Array.isArray(a) ? a : []).map((x) => String(x || "").replace(/\s+/g, " ").trim().slice(0, len)).filter((x) => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, max); };
+/* supplier as typed: use the saved spelling if it's already a button, otherwise add it as a new button */
+async function pickSup(cfg, v) {
+  const sup = str(v, 40).replace(/\s+/g, " ");
+  if (!sup) return "";
+  const known = cfg.sups.find((x) => x.toLowerCase() === sup.toLowerCase());
+  if (known) return known;
+  await casJSON(shop(), "expense-config", (d) => { const l = Array.isArray(d.sups) ? d.sups : EXP_SUPS.slice(); if (l.some((x) => x.toLowerCase() === sup.toLowerCase())) return false; d.sups = [...l, sup].slice(-60); }, {});
+  return sup;
+}
+/* receipt photo sent as a data URL (already shrunk on the phone) */
+function receiptBuf(data) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(data || ""); if (!m) return { err: "bad_image" };
+  const buf = Buffer.from(m[2], "base64"); if (buf.length > 900_000) return { err: "too_big" };
+  return { type: m[1], data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
+}
+const saveReceipt = (id, r) => shop().set(`exp-photo/${id}`, r.data, { metadata: { type: r.type } });
+async function receiptResp(id) {
+  const r = await shop().getWithMetadata(`exp-photo/${str(id, 20)}`, { type: "arrayBuffer" });
+  if (!r) return new Response("Not found", { status: 404 });
+  return new Response(r.data, { headers: { "content-type": r.metadata?.type || "image/jpeg", "cache-control": "private, max-age=86400" } });
+}
 
 // ---------------- stock / inventory ----------------
 /* prices (what each item and each sauce batch costs) are for the owner only */
@@ -885,9 +914,10 @@ export async function handle(req) {
           const expenses = ((await shop().get("expenses", { type: "json" })) || { list: [] }).list.filter((e) => e.src === "drawer" && e.date === qd);
           const spent = Math.round(expenses.reduce((a, e) => a + e.amt, 0) * 100) / 100;
           const expected = Math.round(((doc.opening ? doc.opening.amt : 0) + cashSales - out - spent) * 100) / 100;
-          return { day: qd, today, role, ...doc, cashSales, borrowedOut: out, borrowedTotal: doc.borrowed.reduce((a, x) => a + x.amt, 0), expenses, spent, cats: EXP_CATS, expected, diff: doc.closing ? Math.round((doc.closing.amt - expected) * 100) / 100 : null };
+          return { day: qd, today, role, ...doc, cashSales, borrowedOut: out, borrowedTotal: doc.borrowed.reduce((a, x) => a + x.amt, 0), expenses, spent, ...(await expCfg()), expected, diff: doc.closing ? Math.round((doc.closing.amt - expected) * 100) / 100 : null };
         };
         if (!parts[2] && method === "GET") return json(await view((await shop().get(key, { type: "json" })) || INIT));
+        if (parts[2] === "expense" && parts[3] && parts[4] === "photo" && method === "GET") return await receiptResp(parts[3]);
         const b = method === "DELETE" ? {} : (await req.json().catch(() => null)) || {};
         /* expense paid with money from the drawer (buying something right away) */
         if (parts[2] === "expense") {
@@ -898,11 +928,15 @@ export async function handle(req) {
           if (!parts[3] && method === "POST") {
             const amt = money(b.amt); if (!amt) return bad("amount");
             const desc = str(b.desc, 80); if (!desc) return bad("desc");
-            item = { id: randomUUID().slice(0, 8), date: qd, cat: EXP_CATS.includes(b.cat) ? b.cat : "Other", desc, amt, status: "paid", due: "", repeat: false, paidAt: now, src: "drawer", by: name, note: str(b.note, 120) };
+            const rc = b.photo ? receiptBuf(b.photo) : null; if (rc && rc.err) return bad(rc.err, rc.err === "too_big" ? 413 : 400);
+            const cfg = await expCfg();
+            item = { id: randomUUID().slice(0, 8), date: qd, cat: pickCat(cfg, b.cat), sup: await pickSup(cfg, b.sup), desc, amt, status: "paid", due: "", repeat: false, paidAt: now, src: "drawer", by: name, note: str(b.note, 120), photo: !!rc };
+            if (rc) await saveReceipt(item.id, rc);
             await casJSON(shop(), "expenses", (d) => { d.list.unshift(item); if (d.list.length > 5000) d.list.length = 5000; }, { list: [] });
           } else if (parts[3] && method === "DELETE") {
             await casJSON(shop(), "expenses", (d) => { const e = d.list.find((x) => x.id === parts[3] && x.src === "drawer" && x.date === qd); if (!e) return false; gone = e; d.list = d.list.filter((x) => x !== e); }, { list: [] });
             if (!gone) return bad("not_found", 404);
+            if (gone.photo) await shop().delete(`exp-photo/${gone.id}`);
           } else return bad("not_found", 404);
           const r = await casJSON(shop(), key, (d) => {
             d.log = [...(d.log || []), { at: now, by: role, name, what: item ? `Expense from the drawer: ${item.desc} ${item.amt}` : `Removed expense: ${gone.desc} ${gone.amt}` }].slice(-200);
@@ -1138,15 +1172,39 @@ export async function handle(req) {
 
       if (parts[1] === "expenses") {
         const st = shop();
-        if (!parts[2] && method === "GET") return json({ list: ((await st.get("expenses", { type: "json" })) || { list: [] }).list, cats: EXP_CATS });
+        const all = async () => ({ list: ((await st.get("expenses", { type: "json" })) || { list: [] }).list, ...(await expCfg()) });
+        if (!parts[2] && method === "GET") return json(await all());
+        /* owner edits the category list and the supplier buttons */
+        if (parts[2] === "config" && method === "PUT") {
+          const b = (await req.json().catch(() => null)) || {};
+          const cats = cleanList(b.cats, 20, 30), sups = cleanList(b.sups, 60, 40);
+          if (!cats.length) return bad("cats");
+          await casJSON(st, "expense-config", (d) => { d.cats = cats; d.sups = sups; }, {});
+          return json(await all());
+        }
+        if (parts[2] && parts[3] === "photo") {
+          if (method === "GET") return await receiptResp(parts[2]);
+          const list = ((await st.get("expenses", { type: "json" })) || { list: [] }).list;
+          if (!list.some((x) => x.id === parts[2])) return bad("not_found", 404);
+          if (method === "POST") {
+            const b = (await req.json().catch(() => null)) || {};
+            const rc = receiptBuf(b.photo); if (rc.err) return bad(rc.err, rc.err === "too_big" ? 413 : 400);
+            await saveReceipt(parts[2], rc);
+          } else if (method === "DELETE") await st.delete(`exp-photo/${parts[2]}`);
+          else return bad("not_found", 404);
+          await casJSON(st, "expenses", (d) => { const e = d.list.find((x) => x.id === parts[2]); if (!e) return false; e.photo = method === "POST"; }, { list: [] });
+          return json(await all());
+        }
         if (!parts[2] && method === "POST") {
           const b = await req.json().catch(() => ({}));
           const amt = Math.round(Number(b.amt) * 100) / 100;
           if (!(amt > 0 && amt < 1e8)) return bad("amount");
-          const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : manilaDay();
-          const e = { id: str(b.id, 12) || randomUUID().slice(0, 8), date, cat: EXP_CATS.includes(b.cat) ? b.cat : "Other", desc: str(b.desc, 80) || "Expense", amt, status: b.status === "unpaid" ? "unpaid" : "paid", due: /^\d{4}-\d{2}-\d{2}$/.test(b.due || "") ? b.due : "", repeat: !!b.repeat, paidAt: b.status === "unpaid" ? 0 : Date.now() };
-          const r = await casJSON(st, "expenses", (d) => { const i = d.list.findIndex((x) => x.id === e.id); if (i >= 0) d.list[i] = { ...d.list[i], ...e }; else d.list.unshift(e); if (d.list.length > 5000) d.list.length = 5000; }, { list: [] });
-          return json({ list: r.data.list });
+          const rc = b.photo ? receiptBuf(b.photo) : null; if (rc && rc.err) return bad(rc.err, rc.err === "too_big" ? 413 : 400);
+          const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : manilaDay(), cfg = await expCfg();
+          const e = { id: str(b.id, 12) || randomUUID().slice(0, 8), date, cat: pickCat(cfg, b.cat), sup: await pickSup(cfg, b.sup), desc: str(b.desc, 80) || "Expense", amt, status: b.status === "unpaid" ? "unpaid" : "paid", due: /^\d{4}-\d{2}-\d{2}$/.test(b.due || "") ? b.due : "", repeat: !!b.repeat, paidAt: b.status === "unpaid" ? 0 : Date.now() };
+          if (rc) { await saveReceipt(e.id, rc); e.photo = true; }
+          await casJSON(st, "expenses", (d) => { const i = d.list.findIndex((x) => x.id === e.id); if (i >= 0) d.list[i] = { ...d.list[i], ...e }; else d.list.unshift(e); if (d.list.length > 5000) d.list.length = 5000; }, { list: [] });
+          return json(await all());
         }
         if (parts[2] && parts[3] === "pay" && method === "POST") {
           const r = await casJSON(st, "expenses", (d) => {
@@ -1157,7 +1215,9 @@ export async function handle(req) {
           return json({ list: r.data.list });
         }
         if (parts[2] && method === "DELETE") {
-          const r = await casJSON(st, "expenses", (d) => { d.list = d.list.filter((x) => x.id !== parts[2]); }, { list: [] });
+          let gone = null;
+          const r = await casJSON(st, "expenses", (d) => { gone = d.list.find((x) => x.id === parts[2]); d.list = d.list.filter((x) => x !== gone); }, { list: [] });
+          if (gone && gone.photo) await st.delete(`exp-photo/${parts[2]}`);
           return json({ list: r.data.list });
         }
       }
